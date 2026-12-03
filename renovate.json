@@ -2,11 +2,20 @@
     "extends": ["config:recommended"],
     "automerge": true,
     "rangeStrategy": "bump",
-    "dependencyDashboard": true,
+    "minimumReleaseAge": "7 days",
+    "minimumReleaseAgePackageManagerSync": true,
+    "internalChecksFilter": "strict",
+    "dependencyDashboard": {
+        "enabled": true
+    },
     "pinDigests": true,
     "branchPrefix": "deps/",
     "enabledManagers": ["github-actions"],
     "packageRules": [
+        {
+            "matchDatasources": ["docker"],
+            "minimumReleaseAgeBehaviour": "timestamp-optional"
+        },
         {
             "matchPackageNames": ["*"],
             "groupName": "all dependencies",
