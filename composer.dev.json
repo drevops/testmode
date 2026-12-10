@@ -35,12 +35,6 @@
             "drupal-version": "11",
             "version": "5.4.0"
         },
-        "phpcodesniffer-search-depth": 10,
-        "patches": {
-            "drupal/search_api": {
-                "Add Drupal 12 to the 'search_api_db' core version requirement": "patches/search_api-search_api_db-drupal-12.patch",
-                "Drop the untyped 'entityTypeManager' property that Drupal 12's 'EntityField' types (upstream commit bc6800cd)": "patches/search_api-views-field-trait-drupal-12.patch"
-            }
-        }
+        "phpcodesniffer-search-depth": 10
     }
 }
