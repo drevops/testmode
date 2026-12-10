@@ -104,7 +104,9 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
   - Drupal 10 on PHP 8.3-8.4
   - Drupal 11 on PHP 8.3-8.5
   - Drupal 12 on PHP 8.5
-- **Automated deployment**: Mirror to Drupal.org after CI passes
+- **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch
+- **Workflow permissions**: Every workflow starts from `permissions: {}` and grants each job only what it needs
+- **Releases**: `RELEASING.md` describes the release flow and `SECURITY.md` the security policy
 
 ## Important Notes
 

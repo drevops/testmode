@@ -180,12 +180,32 @@ ahoy test-unit -- --group=wip
 ahoy test-unit -- --filter=MyUnitTest::testSomething
 ```
 
-To run PHPUnit directly, run it from `build`:
+To run PHPUnit directly, run it from `build`. Functional tests request the site at `SIMPLETEST_BASE_URL`, which `phpunit.xml` sets to `http://localhost:8000`. The `start` command can pick another port, so export the URL of that port before `cd build`:
 
 ```bash
+export WEBSERVER_PORT="$(vendor/bin/eddy-info webserver-port)"
+export SIMPLETEST_BASE_URL="http://localhost:${WEBSERVER_PORT}"
+export BROWSERTEST_OUTPUT_DIRECTORY="$PWD/.logs/browser_output"
 cd build
 php -d pcov.directory=.. vendor/bin/phpunit \
   web/modules/custom/testmode/tests/src/Unit/MyUnitTest.php
 php -d pcov.directory=.. vendor/bin/phpunit --group=wip
 php -d pcov.directory=.. vendor/bin/phpunit --filter=MyUnitTest::testSomething
 ```
+
+## Repository settings
+
+Maintainers turn on these settings in the repository's **Settings**, so the workflows and the release flow in [RELEASING.md](RELEASING.md) run with the least access they need:
+
+| Setting | Value |
+|---|---|
+| Immutable releases | On |
+| Secret scanning | On |
+| Push protection | On |
+| Dependabot alerts | On |
+| Private vulnerability reporting | On |
+| Default workflow token | Read-only |
+| Default branch ruleset | Pull requests and required checks, with no deletion and no force push |
+| `tags` ruleset | Only the maintain and admin roles create, move or delete a tag |
+
+Each workflow grants its jobs the access they need, so the read-only token breaks none of them. Reporters use private vulnerability reporting, as [SECURITY.md](SECURITY.md) describes.
