@@ -6,12 +6,12 @@ Testmode is a contributed Drupal module (`drupal/testmode`) for Drupal 10, 11 an
 Sites install it as a development dependency (`composer require --dev drupal/testmode`), and the README says it isn't expected in production. It runs on development, CI and staging sites where Behat tests run (assumed). Such a site can be reachable from the internet (assumed). Each Drupal site is single-tenant.
 The Behat context that toggles test mode lives outside this repository, in `drevops/behat-steps` (assumed).
 Maintainers release by pushing a version tag on GitHub. `deploy.yml` pushes branches and version tags to the `DEPLOY_REMOTE` repository, which is the Drupal.org project repository (assumed). Drupal.org packages releases from that repository.
-`tests/`, `scripts/`, `.github/`, `.ahoy.yml`, `phpstan.neon`, `renovate.json` and the tooling configuration don't ship: `.gitattributes` marks them `export-ignore`, and Drupal.org packaging honors it (assumed).
-The build, lint, test and deploy commands come from the `drevops/eddy-tooling` package, pinned to `~1.4.0` by `scripts/.eddy-tooling-version`. So does the lint and test configuration (`phpcs.xml`, `rector.php`, `phpunit.xml`, `phpunit.d10.xml`, `.twig-cs-fixer.php`). `phpstan.neon` is the only tooling configuration file ejected into the repository.
+`tests/`, `scripts/`, `.github/`, `.ahoy.yml`, `renovate.json`, `THREAT-MODEL.md` and the tooling configuration don't ship: `.gitattributes` marks them `export-ignore`, and Drupal.org packaging honors it (assumed).
+The build, lint, test and deploy commands come from the `drevops/eddy-tooling` package, pinned to `~1.4.0` by `scripts/.eddy-tooling-version`. So does the lint and test configuration (`phpcs.xml`, `phpstan.neon`, `rector.php`, `phpunit.xml`, `phpunit.d10.xml`, `.twig-cs-fixer.php`), and the repository ejects none of it. The tooling's `phpstan.neon` includes `phpstan-baseline.neon` from the project root, which Drupal.org GitLab CI also reads. The repository has no baseline, so `eddy-assemble` creates an empty one.
 
 ## Principals
 - P1 Site visitor: an anonymous or authenticated user without administrative permissions. Controls: the pages and views they request, exposed filter values and the titles, names and mail addresses of the content or accounts they may create, such as a registration mail. Trusted for: nothing.
-- P2 Pull request contributor: anyone who opens a pull request, from a fork or a branch. Controls: every file in the pull request, including workflows, `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `phpstan.neon` and tests. Trusted for: nothing. The `Test` workflow runs their code on `pull_request` with a read-only token. A fork pull request gets no secrets (assumed, GitHub platform behavior).
+- P2 Pull request contributor: anyone who opens a pull request, from a fork or a branch. Controls: every file in the pull request, including workflows, `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, tests, and a root file that replaces the tooling's configuration or adds a `phpstan-baseline.neon`. Trusted for: nothing. The `Test` workflow runs their code on `pull_request` with a read-only token. A fork pull request gets no secrets (assumed, GitHub platform behavior).
 - P3 Content editor: a user who creates nodes, terms or users on a site with Testmode enabled. Controls: entity titles, term names and user mail addresses that the patterns match. Trusted for: content within their Drupal permissions.
 - P4 Upstream publishers: the maintainers of `drevops/eddy-tooling`, Drupal core, the contributed modules that CI resolves without a lock file, the pinned GitHub Actions and Renovate. Controls: the code and configuration that CI and the deploy job run. Trusted for: the build commands, the lint and test configuration that decide whether CI passes and the `eddy-deploy` command that runs with the deploy SSH key.
 - P5 Test runner: Behat or another test harness on a non-production site. Controls: the `testmode.enabled` state flag, through `Testmode::enableTestMode()` or Drush `state:set` (assumed), and the content the tests create. Trusted for: turning test mode on and off.
@@ -40,7 +40,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 ## Validation
 - V1 A runtime finding names the principal, the request (route or view machine name) and the test mode state it needs. It traces the path through `testmode.module` or `src/` to the query, state or render sink.
 - V2 A pipeline finding names the triggering event and ref, the principal who controls it, the workflow step and the secret, token or remote that it reaches.
-- V3 A tooling finding names the `drevops/eddy-tooling` release that `scripts/.eddy-tooling-version` allows and the file in that release. The repository holds only `phpstan.neon` of the tooling configuration.
+- V3 A tooling finding names the `drevops/eddy-tooling` release that `scripts/.eddy-tooling-version` allows and the file in that release. The repository holds none of the tooling configuration.
 - V4 Check runtime findings with `ahoy test`, or with `ahoy test-unit`, `ahoy test-kernel` and `ahoy test-functional`. The Views tests are `tests/src/Functional/*ViewsTest.php`, with fixture views and a Search API index in `tests/modules/testmode_test/`.
 
 ## Surfaces
@@ -93,14 +93,14 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - sinks: the runner shell, `GITHUB_TOKEN` (`contents: write` in `draft-release-notes.yml`), `CODECOV_TOKEN`, uploaded artifacts.
 
 ### S5 Tooling supply chain
-- paths: `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `phpstan.neon`, `.ahoy.yml`, `.gitattributes`
+- paths: `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `.ahoy.yml`, `.gitattributes`
 - reached by: P2, P4, P7
 - input: the constraint in `scripts/.eddy-tooling-version`; patches for `drevops/eddy-tooling` in `composer.dev.json` `extra.patches`, a file the repository doesn't have; the releases of `drevops/eddy-tooling`; root files that replace the tooling's configuration.
 - invariants:
   - I21 `scripts/eddy-tooling` installs `drevops/eddy-tooling` with the constraint in `scripts/.eddy-tooling-version`. The committed file holds `~1.4.0`, so CI and the deploy job install only 1.4.x releases. Enforced: `scripts/eddy-tooling` `manifest`; `scripts/.eddy-tooling-version`.
   - I22 `scripts/eddy-tooling` installs the newest stable release (`*`) only when `scripts/.eddy-tooling-version` is missing or empty, and then writes `~X.Y.Z` of that release to the file. Enforced: `scripts/eddy-tooling` `manifest`, `pin`.
   - I23 A change to the constraint, the declared patches or the SHA-256 of a local patch file triggers a reinstall. Enforced: `scripts/eddy-tooling` `is_current`, `patch_checksums`.
-  - I24 The lint and test configuration comes from the installed `drevops/eddy-tooling` release, except `phpstan.neon`, which the repository replaces as a whole. Enforced: `phpstan.neon`; `vendor/bin/eddy-assemble` from the tooling package, outside the repository.
+  - I24 The lint and test configuration comes from the installed `drevops/eddy-tooling` release, and the repository commits no file that replaces it. A root `phpstan-baseline.neon` would add PHPStan ignores to both the build and Drupal.org GitLab CI. Enforced: `vendor/bin/eddy-assemble` from the tooling package, outside the repository.
   - I25 Distribution archives exclude `scripts`, `tests`, `.github` and the tooling configuration. Enforced: `.gitattributes`.
 - sinks: the `composer update` that `scripts/eddy-tooling` runs in CI and in the deploy job, the `vendor/bin/eddy-*` commands and the PHPCS, PHPStan, Rector and PHPUnit runs that gate CI.
 
