@@ -58,6 +58,30 @@ Releases in GitHub are automatically pushed to http://drupal.org/project/testmod
 ## Issues
 https://www.drupal.org/project/issues/testmode
 
+## Post-installation
+
+Describe what to do after installing Testmode, such as the configuration page to visit or the permissions to grant.
+
+## Requirements
+
+List what Testmode needs beyond Drupal core, such as modules, libraries or APIs.
+
+## Recommended modules
+
+List the modules and libraries that work well with Testmode.
+
+## Similar projects
+
+Describe how Testmode differs from projects with similar functionality.
+
+## Support
+
+Link to where people can support the development of Testmode, such as Open Collective.
+
+## Documentation
+
+Link to walkthroughs, external documentation or a demo site.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards and running the tests. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
