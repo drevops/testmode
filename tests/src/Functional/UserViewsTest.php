@@ -43,6 +43,7 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
 
     // Login to bypass page caching.
     $user_with_access_user_profiles_permission = $this->drupalCreateUser(['access user profiles']);
+    $this->assertNotEmpty($user_with_access_user_profiles_permission);
     $this->drupalLogin($user_with_access_user_profiles_permission);
 
     // Add test view to a list of views.
@@ -91,6 +92,7 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
 
     // Login to bypass page caching.
     $user_with_access_user_profiles_permission = $this->drupalCreateUser(['access user profiles']);
+    $this->assertNotEmpty($user_with_access_user_profiles_permission);
     $this->drupalLogin($user_with_access_user_profiles_permission);
 
     // Add test view to a list of views.

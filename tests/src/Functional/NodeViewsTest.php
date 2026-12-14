@@ -45,6 +45,7 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
 
     // Login to bypass page caching.
     $account = $this->drupalCreateUser();
+    $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
     // Add test view to a list of views.
@@ -93,6 +94,7 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
 
     // Login to bypass page caching.
     $account = $this->drupalCreateUser();
+    $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
     // Add test view to a list of Testmode views.
