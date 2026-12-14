@@ -20,3 +20,4 @@ rector.php         export-ignore
 renovate.json      export-ignore
 scripts            export-ignore
 tests              export-ignore
+THREAT-MODEL.md    export-ignore
