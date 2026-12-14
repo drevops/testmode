@@ -33,6 +33,17 @@ This is a module to support testing, so it is not expected to be used in product
 composer require --dev drupal/testmode
 ```
 
+## Requirements
+
+Testmode needs only Drupal core.
+
+## Post-installation
+
+To set up Testmode, go to **Configuration** > **Development** > **Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission. On that page:
+
+- Under **Lists**, enter the machine names of the views to filter, 1 per line.
+- Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches, such as `[TEST%` for node titles.
+
 ## Use case
 
 Running a Behat test on the site with existing content may result in
@@ -57,30 +68,6 @@ Releases in GitHub are automatically pushed to http://drupal.org/project/testmod
 
 ## Issues
 https://www.drupal.org/project/issues/testmode
-
-## Post-installation
-
-Describe what to do after installing Testmode, such as the configuration page to visit or the permissions to grant.
-
-## Requirements
-
-List what Testmode needs beyond Drupal core, such as modules, libraries or APIs.
-
-## Recommended modules
-
-List the modules and libraries that work well with Testmode.
-
-## Similar projects
-
-Describe how Testmode differs from projects with similar functionality.
-
-## Support
-
-Link to where people can support the development of Testmode, such as Open Collective.
-
-## Documentation
-
-Link to walkthroughs, external documentation or a demo site.
 
 ## Contributing
 
