@@ -17,7 +17,6 @@
 ![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4.svg)
 ![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777BB4.svg)
-![Drupal 10](https://img.shields.io/badge/Drupal-10-009CDE.svg)
 ![Drupal 11](https://img.shields.io/badge/Drupal-11-006AA9.svg)
 ![Drupal 12](https://img.shields.io/badge/Drupal-12-004B7A.svg)
 
@@ -25,49 +24,50 @@
 
 ---
 
-This is a module to support testing, so it is not expected to be used in production (although, it adheres to Drupal coding standards and has good test coverage).
+Testmode filters the Drupal views you list while a test runs, so each of those views shows only the content that the test created. It's built for testing, so enable it on development and test sites only. Its code follows the Drupal coding standards and has test coverage.
+
+## Use case
+
+A Behat test on a site with existing content can fail because live content mixes with the test content. For example, a test creates 3 articles, marks them as featured and checks a list of 3 featured articles. The site's own featured articles also appear in that list, so the test fails although the feature works.
+
+## Requirements
+
+Testmode needs only Drupal core. It runs on Drupal 11.4 and later and on Drupal 12. To filter [Search API](https://www.drupal.org/project/search_api) views too, install Search API 1.25 or later and index the field each view filters on: the node title, term name or user mail.
 
 ## Installation
+
+Install Testmode as a development dependency:
 
 ```shell
 composer require --dev drupal/testmode
 ```
 
-## Requirements
-
-Testmode needs only Drupal core.
+Then enable the `testmode` module.
 
 ## Post-installation
 
-To set up Testmode, go to **Configuration** > **Development** > **Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission. On that page:
+To set up Testmode, go to **Configuration > Development > Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission. On that page:
 
-- Under **Lists**, enter the machine names of the views to filter, 1 per line.
-- Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches, such as `[TEST%` for node titles.
+- Under **Lists**, enter the machine names of the views to filter, 1 per line, in the field for the view's entity type: **Node**, **Term** or **User**.
+- To filter the core taxonomy term overview page too, select **Include Taxonomy Terms Overview**.
+- Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches, 1 per line, such as `[TEST%`. Node patterns go in **Node title**, term patterns in **Term name** and user patterns in **User mail**.
+- To turn test mode on or off by hand, such as when you debug a test, select **Enabled** or **Disabled** under **Test mode**.
 
-## Use case
-
-Running a Behat test on the site with existing content may result in
-false-positives because of the live content being mixed with the test content.
-
-Example: list of 3 featured articles. When the test creates 3 articles and makes
-them featured, there may be existing featured articles that will confuse tests
-resulting in a false-positive failure.
+A new install lists the `content` view under **Node** and the `user_admin_people` view under **User**. Its patterns are `[TEST%` for node titles and term names and `%example%` for user emails.
 
 ## How it works
-1. When writing Behat tests, all test content items (nodes,
-   terms, users) follow specific pattern. For example, node titles start with
-   `[TEST] `.
-2. A machine name of a view, which needs to be tested, is added to
-   Testmode configuration form.
-3. Behat test tagged with `@testmode` will put
-   the site in test mode that will filter-out all items in the view that do not
-   fit the pattern, leaving only content items created by the test.
+
+1. In your Behat tests, create content that matches the patterns, such as nodes with titles that start with `[TEST] `.
+2. Under **Lists** on the Testmode settings page, add the machine name of each view that the tests check.
+3. Tag each scenario that checks those views with `@testmode`. With the `TestmodeTrait` of [Behat Steps](https://github.com/drevops/behat-steps) in your context, the tag turns test mode on before the scenario and off after it. In test mode, each listed view shows only the items that match a pattern.
 
 ## Maintenance / Development
-Releases in GitHub are automatically pushed to http://drupal.org/project/testmode by CI.
+
+After the `Test` workflow passes, CI mirrors the `2.x` branch and each version tag to [drupal.org/project/testmode](http://drupal.org/project/testmode).
 
 ## Issues
-https://www.drupal.org/project/issues/testmode
+
+Report bugs and request features in the [Testmode issue queue](https://www.drupal.org/project/issues/testmode).
 
 ## Contributing
 
