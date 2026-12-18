@@ -23,6 +23,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 ### Build and Environment Management
 
+**Using Ahoy:**
 - `ahoy build` - Complete build process
 - `ahoy assemble` - Assemble codebase
 - `ahoy start` - Start development server
@@ -72,7 +73,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 ## Environment Variables
 
-- `DRUPAL_VERSION` - Target Drupal version (e.g., `10`, `11`, `11@alpha`, `12@beta`). Defaults to the highest major in the `core_version_requirement` of the `.info.yml` file that has a stable release
+- `DRUPAL_VERSION` - Target Drupal version (e.g., `11`, `12`, `11.4.0`, `12@beta`). Defaults to the highest major in the `core_version_requirement` of the `.info.yml` file that has a stable release
 - `WEBSERVER_HOST` - Development server host (default: localhost)
 - `WEBSERVER_PORT` - Development server port. Auto-discovered from range 8000-8099 and written to `.env` if not already set
 - `WEBSERVER_WAIT_TIMEOUT` - Seconds that `start` waits for the development server to accept connections (default: 5)
@@ -89,7 +90,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 2. Develop Testmode code in `src/`
 3. Check standards: `ahoy lint`
 4. Run tests: `ahoy test`
-5. Access the site at the URL reported by `ahoy info` - the port is auto-discovered from the range 8000-8099, so it is not always 8000
+5. Access site at the URL that `ahoy info` reports
 
 ## Code Quality Tools
 
@@ -106,10 +107,9 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
 
 - **GitHub Actions**: `.github/workflows/test.yml` and deployment
 - **Matrix testing**:
-  - Drupal 10 on PHP 8.3-8.4
   - Drupal 11 on PHP 8.3-8.5
   - Drupal 12 on PHP 8.5
-- **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch
+- **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch and the major branches. Version tags deploy through the `release` environment, with required reviewers, and the default branch and the `.x` branches through `canary`. Both environments hold the `DEPLOY_*` secrets and allow only the default branch and the major branches, so pull request jobs can't read them
 - **Release notes**: `.github/workflows/draft-release-notes.yml` keeps a draft release with the merged pull requests, through Release Drafter (config at `.github/release-drafter.yml`)
 - **Pull request assignment**: `.github/workflows/assign-author.yml` assigns each pull request without an assignee to its author
 - **Pull request template**: `.github/PULL_REQUEST_TEMPLATE.md` prefills the description of a new pull request
@@ -124,46 +124,20 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
 - SQLite database created in `build/site_testmode.sqlite`, so `assemble` and `reset` remove it with the build
 - The PHP quality tools run from within the `build/` directory
 
-## Updating the scaffold
+## Agent skills
 
-When the user asks to update this project's scaffold (e.g. "update scaffold" or "update Eddy"), fetch the update skill from GitHub into the local `.claude/skills/` directory, then invoke it:
+The `drevops/eddy-tooling` package ships the skills below in `vendor/drevops/eddy-tooling/skills/`, so they match the tooling release that the project installs. Read the skill's `SKILL.md` there and follow its steps.
 
-1. Create the target directory if it does not exist:
+When `vendor/` has no such file, such as in a fresh clone, run `ahoy info` first, which installs the tooling. When the file is still missing, the tooling release that `scripts/.eddy-tooling-version` allows predates the skill: tell the user.
 
-   ```bash
-   mkdir -p .claude/skills/update-consumer-eddy
-   ```
+### Updating the scaffold
 
-2. Download the skill:
+When the user asks to update this project's scaffold (e.g. "update scaffold" or "update Eddy"), follow `vendor/drevops/eddy-tooling/skills/update-consumer-eddy/SKILL.md`.
 
-   ```bash
-   curl -fsSL -o .claude/skills/update-consumer-eddy/SKILL.md \
-     https://raw.githubusercontent.com/drevops/eddy/main/.eddy/skills/update-consumer-eddy/SKILL.md
-   ```
+### README
 
-3. Invoke the `update-consumer-eddy` skill and follow its steps.
+When the user asks to write, fill in or restructure the README (e.g. "update the README"), follow `vendor/drevops/eddy-tooling/skills/update-readme/SKILL.md`. It fills in each section from the extension's code, in the structure that the Drupal.org project page copies.
 
-The skill directory is git-ignored - it is fetched on demand and not committed to the project.
+### Drupal.org project page
 
-## Drupal.org project page
-
-When the user asks to update the extension's Drupal.org project page (e.g. "update the Drupal.org project page"), fetch the skill and its converter script from GitHub into the local `.claude/skills/` directory, then invoke it:
-
-1. Create the target directory if it does not exist:
-
-   ```bash
-   mkdir -p .claude/skills/convert-drupal-project-page/scripts
-   ```
-
-2. Download the skill and its converter script:
-
-   ```bash
-   curl -fsSL -o .claude/skills/convert-drupal-project-page/SKILL.md \
-     https://raw.githubusercontent.com/drevops/eddy/main/.eddy/skills/convert-drupal-project-page/SKILL.md
-   curl -fsSL -o .claude/skills/convert-drupal-project-page/scripts/convert-drupal-project-page.php \
-     https://raw.githubusercontent.com/drevops/eddy/main/.eddy/skills/convert-drupal-project-page/scripts/convert-drupal-project-page.php
-   ```
-
-3. Invoke the `convert-drupal-project-page` skill and follow its steps. It writes the page body to `.logs/project-page.html` for you to paste into the project's description on Drupal.org.
-
-The skill directory is git-ignored - it is fetched on demand and not committed to the project.
+When the user asks to write or update the extension's Drupal.org project page (e.g. "update the Drupal.org project page"), follow `vendor/drevops/eddy-tooling/skills/create-drupalorg-project-page/SKILL.md`. It copies the README into the page body and writes it to `.artifacts/drupalorg-project-page.html` for you to paste into the project's description on Drupal.org.

@@ -3,13 +3,14 @@
   <img width=200px height=200px src="logo.png" alt="Testmode logo"></a>
 </div>
 
-<h1 align="center">Drupal module to modify existing site content and configurations while running tests.</h1>
+<h1 align="center">Testmode</h1>
 
 <div align="center">
 
 [![GitHub Issues](https://img.shields.io/github/issues/drevops/testmode.svg)](https://github.com/drevops/testmode/issues)
 [![GitHub Pull Requests](https://img.shields.io/github/issues-pr/drevops/testmode.svg)](https://github.com/drevops/testmode/pulls)
-[![Test](https://github.com/drevops/testmode/actions/workflows/test.yml/badge.svg)](https://github.com/drevops/testmode/actions/workflows/test.yml)
+[![Build, test and deploy](https://github.com/drevops/testmode/actions/workflows/test.yml/badge.svg)](https://github.com/drevops/testmode/actions/workflows/test.yml)
+[![codecov](https://codecov.io/gh/drevops/testmode/graph/badge.svg)](https://codecov.io/gh/drevops/testmode)
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/drevops/testmode)
 ![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-orange.svg)
 ![Renovate](https://img.shields.io/badge/renovate-enabled-green?logo=renovatebot)
@@ -17,7 +18,6 @@
 ![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4.svg)
 ![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777BB4.svg)
-![Drupal 10](https://img.shields.io/badge/Drupal-10-009CDE.svg)
 ![Drupal 11](https://img.shields.io/badge/Drupal-11-006AA9.svg)
 ![Drupal 12](https://img.shields.io/badge/Drupal-12-004B7A.svg)
 
@@ -25,55 +25,79 @@
 
 ---
 
-This is a module to support testing, so it is not expected to be used in production (although, it adheres to Drupal coding standards and has good test coverage).
+**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms and users that match your test content patterns. Existing content that matches a pattern stays visible, so use patterns that only test content matches. Testmode supports testing, so install it on development and test sites only.
+
+## Features
+
+- **Filtered views** - Views you list show only content whose node title, term name or user email matches your patterns.
+- **MySQL `LIKE` patterns** - Patterns such as `[TEST%` match the naming convention your tests already use.
+- **Search API views** - Views on a Search API index get filtered by the indexed field that holds the title, name or email.
+- **Terms overview filtering** - The core taxonomy terms overview page, which doesn't use Views, gets filtered too.
+- **Stray test mode warning** - Administrators see a warning on every page while test mode stays on.
 
 ## Installation
 
-```shell
+```bash
 composer require --dev drupal/testmode
+drush pm:install testmode
 ```
-
-## Requirements
-
-Testmode needs only Drupal core.
 
 ## Post-installation
 
-To set up Testmode, go to **Configuration** > **Development** > **Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission. On that page:
+1. Go to **Configuration > Development > Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission.
+2. Under **Lists**, enter the machine names of the views to filter in **Node**, **Term** and **User**, 1 per line.
+3. Optional: Clear **Include Taxonomy Terms Overview** to leave the terms overview page unfiltered. It's selected by default.
+4. Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches in **Node title**, **Term name** and **User mail**, 1 per line, such as `[TEST%` for node titles.
+5. Click **Save configuration**.
 
-- Under **Lists**, enter the machine names of the views to filter, 1 per line.
-- Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches, such as `[TEST%` for node titles.
+The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
 
-## Use case
+A view on a Search API index gets filtered only when the index has a field for the node title, term name or user email. Without that field, the view stays unfiltered.
 
-Running a Behat test on the site with existing content may result in
-false-positives because of the live content being mixed with the test content.
+### Use case
 
-Example: list of 3 featured articles. When the test creates 3 articles and makes
-them featured, there may be existing featured articles that will confuse tests
-resulting in a false-positive failure.
+Running a Behat test on a site with existing content can produce false positives, because the live content mixes with the test content.
 
-## How it works
-1. When writing Behat tests, all test content items (nodes,
-   terms, users) follow specific pattern. For example, node titles start with
-   `[TEST] `.
-2. A machine name of a view, which needs to be tested, is added to
-   Testmode configuration form.
-3. Behat test tagged with `@testmode` will put
-   the site in test mode that will filter-out all items in the view that do not
-   fit the pattern, leaving only content items created by the test.
+For example, a page lists 3 featured articles. A test creates 3 articles and makes them featured. Existing featured articles still show in the list, so the test fails.
 
-## Maintenance / Development
-Releases in GitHub are automatically pushed to http://drupal.org/project/testmode by CI.
+### How it works
 
-## Issues
-https://www.drupal.org/project/issues/testmode
+1. Name every test content item with 1 pattern. For example, start every node title with `[TEST] `.
+2. Add the machine name of each view that the tests check to the Testmode settings.
+3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, which filters out every item in those views that doesn't match the pattern. Only content that matches the pattern stays in the view.
+
+The `@testmode` tag comes from the [Testmode steps](https://github.com/drevops/behat-steps/blob/main/docs/content/drupal-steps/testmode.md) of Behat Steps. Install them with `composer require --dev drevops/behat-steps:^4`.
+
+To turn test mode on or off by hand, select **Enabled** or **Disabled** under **Test mode** on the settings page.
+
+## Additional requirements
+
+None.
+
+## Recommended modules
+
+- [Behat Steps](https://github.com/drevops/behat-steps) - Its `@testmode` tag turns test mode on for a Behat scenario and off after it finishes.
+- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index by the indexed field that holds the node title, term name or user email.
+
+## Similar projects
+
+None.
+
+## Supporting this project
+
+- [GitHub Sponsors](https://github.com/sponsors/drevops) - Fund the development of Testmode and the other DrevOps projects.
+
+## Community documentation
+
+None.
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards and running the tests. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
 
 ## Security
+
+Testmode stores the view names and patterns that an administrator enters on its settings page. It passes each pattern to the database as a query argument of a `LIKE` condition, and it outputs no content from outside the site.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
