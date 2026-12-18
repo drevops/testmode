@@ -5,7 +5,9 @@ This guide is for developers working on this extension. Follow it to build a loc
 ## Local development
 
 1. Install the following tools:
-   - PHP with SQLite support
+   - PHP with SQLite support, in the version that your Drupal major needs. The build defaults to the newest major in this list, as [Drupal versions](#drupal-versions) describes:
+     - PHP 8.3 or newer for Drupal 11
+     - PHP 8.5 or newer for Drupal 12
    - Composer
    - [Ahoy](https://github.com/ahoy-cli/ahoy)
 2. Clone this repository.
@@ -49,16 +51,20 @@ The `reset` command stops the development server and removes the `build`, `.logs
 
 ### Drupal versions
 
-The `DRUPAL_VERSION` variable sets the Drupal version that the build assembles. It defaults to the newest Drupal major in the `core_version_requirement` of the `.info.yml` file that has a stable release.
+The `DRUPAL_VERSION` variable sets the Drupal version that the build assembles. The build takes the first of these sources that holds a value, and an empty value counts as unset:
 
-To build another Drupal version, set `DRUPAL_VERSION` when you run the build:
+1. `DRUPAL_VERSION` in your shell, such as a prefix to the build command.
+2. A `DRUPAL_VERSION` line in the `.env` file of the project root.
+3. The newest Drupal major in the `core_version_requirement` of the `.info.yml` file that has a stable release. When none of them has one, the build takes the lowest.
+
+To build another Drupal version for 1 run, set `DRUPAL_VERSION` when you run the build:
 
 ```bash
 # Newest stable Drupal 11 release.
 DRUPAL_VERSION=11 ahoy build
 
-# Newest Drupal 11.1.x patch release.
-DRUPAL_VERSION=11.1.0 ahoy build
+# Newest Drupal 11.4.x patch release.
+DRUPAL_VERSION=11.4.0 ahoy build
 
 # Newest Drupal 11 beta, release candidate or stable release.
 DRUPAL_VERSION=11@beta ahoy build
@@ -66,6 +72,8 @@ DRUPAL_VERSION=11@beta ahoy build
 # Newest stable Drupal 12 release, or newest pre-release if none.
 DRUPAL_VERSION=12 ahoy build
 ```
+
+To keep a version for every build, add a line such as `DRUPAL_VERSION=11` to `.env`. Use it to build an older major on a PHP version that the default major doesn't support.
 
 The build pins Drupal core to the newest release that matches `DRUPAL_VERSION` and prints that release. A version without a stable release resolves to its newest pre-release.
 
@@ -95,6 +103,8 @@ A patch that no longer applies fails the build. `scripts/eddy-tooling` applies t
 
 To avoid GitHub API rate limits, set the `GITHUB_TOKEN` environment variable to a GitHub personal access token. The build passes the token to its own Composer commands through `COMPOSER_AUTH` and leaves your global Composer configuration as it is.
 
+When `COMPOSER_AUTH` is already set, in your shell or in `.env`, the build uses it as it is and leaves `GITHUB_TOKEN` out. If that `COMPOSER_AUTH` holds no GitHub credentials, add the token to it as `{"github-oauth": {"github.com": "<token>"}}`, or remove it from both your shell and `.env`.
+
 ### Provisioning the website
 
 The provision command installs a Drupal site from the `standard` profile. It enables the extension and every `drupal/*` module and theme in the `suggest` section of `composer.json`. To install from another profile, set the `DRUPAL_PROFILE` environment variable.
@@ -107,7 +117,11 @@ The start command resolves the port, `WEBSERVER_PORT`, in this order:
 2. **A `WEBSERVER_PORT` line in the `.env` file of the project root** - used as is. The start command leaves the line unchanged, so the `start`, `stop`, `provision`, `drush` and `login` commands all use the same port.
 3. **Neither** - the start command finds the first free port from 8000 to 8099 and writes it to `.env` as `WEBSERVER_PORT=NNNN`.
 
-To pick a new port, delete the `WEBSERVER_PORT` line from `.env` and run the start command again.
+The stop command looks for the server on the port that this order resolves. To have the start command pick a new port in place of the one in `.env`:
+
+1. Run the stop command while `.env` still names the old port.
+2. Delete the `WEBSERVER_PORT` line from `.env`.
+3. Run the start command again.
 
 The assemble, start and stop commands stop only the webserver that serves the `build/web` directory of this project. Another process on the port keeps running, such as the server of another project that recorded the same port. In that case, the start command fails and names the process. Stop that process, or set `WEBSERVER_PORT` in `.env` to a free port.
 
@@ -179,7 +193,7 @@ To run every test:
 ahoy test
 ```
 
-The PHPUnit tests live in the `tests/src` directory. The tooling places its `phpunit.xml` in the build to configure PHPUnit to run the tests, and `phpunit.d10.xml` replaces it in a Drupal 10 build. Both use Drupal core's bootstrap file, `web/core/tests/bootstrap.php`, to boot Drupal before the tests run. A PHPUnit configuration file that you commit to the project root replaces the tooling's copy of the same name.
+The PHPUnit tests live in the `tests/src` directory. The tooling places its `phpunit.xml` in the build to configure PHPUnit to run the tests. It uses Drupal core's bootstrap file, `web/core/tests/bootstrap.php`, to boot Drupal before the tests run. A PHPUnit configuration file that you commit to the project root replaces the tooling's copy of the same name.
 
 To run 1 test suite:
 
@@ -226,7 +240,7 @@ Maintainers turn on these settings in the repository's **Settings**, so the work
 | Dependabot alerts | On |
 | Private vulnerability reporting | On |
 | Default workflow token | Read-only |
-| Default branch ruleset | Required checks, with no deletion and no force push |
+| Default branch ruleset | Required checks, with no deletion and no force push, on the default branch and the major branches, such as `2.x` |
 | `tags` ruleset | Only the maintain and admin roles create, move or delete a tag |
 | `release` environment | Required reviewers approve each version tag before it deploys |
 

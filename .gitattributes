@@ -9,15 +9,14 @@ CLAUDE.md          export-ignore
 .github            export-ignore
 .gitignore         export-ignore
 .twig-cs-fixer.php export-ignore
+THREAT-MODEL.md    export-ignore
 composer.dev.json  export-ignore
 patches            export-ignore
 phpcs.xml          export-ignore
 phpstan-baseline.neon export-ignore
 phpstan.neon       export-ignore
-phpunit.d10.xml    export-ignore
 phpunit.xml        export-ignore
 rector.php         export-ignore
 renovate.json      export-ignore
 scripts            export-ignore
 tests              export-ignore
-THREAT-MODEL.md    export-ignore

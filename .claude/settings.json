@@ -12,16 +12,11 @@
             "Bash(ahoy login)",
             "Bash(ahoy lint)",
             "Bash(ahoy lint-fix)",
-            "Bash(ahoy lint-sdc)",
             "Bash(ahoy phpstan-baseline)",
             "Bash(ahoy test)",
             "Bash(ahoy test-unit)",
             "Bash(ahoy test-kernel)",
-            "Bash(ahoy test-functional)",
-            "Bash(ahoy test-functional-javascript)",
-            "Bash(ahoy test-javascript)",
-            "Bash(ahoy browser-start)",
-            "Bash(ahoy browser-stop)"
+            "Bash(ahoy test-functional)"
         ],
         "deny": []
     }
