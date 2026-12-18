@@ -25,7 +25,7 @@
 
 ---
 
-**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms and users that match your test content patterns, so each view lists only the content that the test created. Testmode supports testing, so install it on development and test sites only.
+**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms and users that match your test content patterns. Each view then lists only the content that the test created. Testmode supports testing, so install it on development and test sites only.
 
 ## Features
 
@@ -46,7 +46,7 @@ drush pm:install testmode
 
 1. Go to **Configuration > Development > Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission.
 2. Under **Lists**, enter the machine names of the views to filter in **Node**, **Term** and **User**, 1 per line.
-3. Optional: Select **Include Taxonomy Terms Overview** to filter the terms overview page.
+3. Optional: Clear **Include Taxonomy Terms Overview** to leave the terms overview page unfiltered. It's selected by default.
 4. Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches in **Node title**, **Term name** and **User mail**, 1 per line, such as `[TEST%` for node titles.
 5. Click **Save configuration**.
 
@@ -64,6 +64,8 @@ For example, a page lists 3 featured articles. A test creates 3 articles and mak
 2. Add the machine name of each view that the tests check to the Testmode settings.
 3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, which filters out every item in those views that doesn't match the pattern. Only the content that the test created stays in the view.
 
+The `@testmode` tag comes from the [Testmode steps](https://github.com/drevops/behat-steps/blob/main/docs/content/drupal-steps/testmode.md) of Behat Steps. Install them with `composer require --dev drevops/behat-steps:^4`.
+
 To turn test mode on or off by hand, select **Enabled** or **Disabled** under **Test mode** on the settings page.
 
 ## Additional requirements
@@ -72,6 +74,7 @@ None.
 
 ## Recommended modules
 
+- [Behat Steps](https://github.com/drevops/behat-steps) - Its `@testmode` tag turns test mode on for a Behat scenario and off after it finishes.
 - [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index by the indexed field that holds the node title, term name or user email.
 
 ## Similar projects
