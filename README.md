@@ -25,7 +25,7 @@
 
 ---
 
-**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms and users that match your test content patterns. Each view then lists only the content that the test created. Testmode supports testing, so install it on development and test sites only.
+**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms and users that match your test content patterns. Existing content that matches a pattern stays visible, so use patterns that only test content matches. Testmode supports testing, so install it on development and test sites only.
 
 ## Features
 
@@ -52,6 +52,8 @@ drush pm:install testmode
 
 The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
 
+A view on a Search API index gets filtered only when the index has a field for the node title, term name or user email. Without that field, the view stays unfiltered.
+
 ### Use case
 
 Running a Behat test on a site with existing content can produce false positives, because the live content mixes with the test content.
@@ -62,7 +64,7 @@ For example, a page lists 3 featured articles. A test creates 3 articles and mak
 
 1. Name every test content item with 1 pattern. For example, start every node title with `[TEST] `.
 2. Add the machine name of each view that the tests check to the Testmode settings.
-3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, which filters out every item in those views that doesn't match the pattern. Only the content that the test created stays in the view.
+3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, which filters out every item in those views that doesn't match the pattern. Only content that matches the pattern stays in the view.
 
 The `@testmode` tag comes from the [Testmode steps](https://github.com/drevops/behat-steps/blob/main/docs/content/drupal-steps/testmode.md) of Behat Steps. Install them with `composer require --dev drevops/behat-steps:^4`.
 
