@@ -25,8 +25,6 @@ class TestmodeTest extends UnitTestCase {
    * Test for Testmode::matchLike().
    *
    * Test for matchLike().
-   *
-   * @dataProvider dataProviderMatchLike
    */
   #[DataProvider('dataProviderMatchLike')]
   public function testMatchLike(string $pattern, string $subject, bool $is_match): void {
@@ -106,8 +104,6 @@ class TestmodeTest extends UnitTestCase {
    *   String or array of string want to test.
    * @param array<string> $expected
    *   Expected array string.
-   *
-   * @dataProvider dataProviderMultilineToArray
    */
   #[DataProvider('dataProviderMultilineToArray')]
   public function testMultilineToArray(string|array $string, array $expected): void {
@@ -159,8 +155,6 @@ class TestmodeTest extends UnitTestCase {
    *   Array test.
    * @param string $expected
    *   String expected.
-   *
-   * @dataProvider dataProviderArrayToMultiline
    */
   #[DataProvider('dataProviderArrayToMultiline')]
   public function testArrayToMultiline(array|string $array, string $expected): void {

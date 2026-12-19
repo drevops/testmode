@@ -45,8 +45,6 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
    *   Value installed as the $GLOBALS['config'] override.
    * @param mixed $expected
    *   Value expected to be returned by the getter once the override is set.
-   *
-   * @dataProvider dataProviderGetterReflectsOverride
    */
   #[DataProvider('dataProviderGetterReflectsOverride')]
   public function testGetterReflectsOverride(string $setter, string $getter, string $config_key, mixed $stored_value, mixed $override_value, mixed $expected): void {
