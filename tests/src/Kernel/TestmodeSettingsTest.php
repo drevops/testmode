@@ -34,18 +34,6 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that getInstance() rejects a service of another class.
-   */
-  public function testGetInstanceRejectsOtherService(): void {
-    \Drupal::getContainer()->set(Testmode::class, new \stdClass());
-
-    $this->expectException(\UnexpectedValueException::class);
-    $this->expectExceptionMessage('The service "Drupal\testmode\Testmode" is not an instance of its class.');
-
-    Testmode::getInstance();
-  }
-
-  /**
    * Tests that saving a setting invalidates cached views in test mode only.
    *
    * @param string $setter

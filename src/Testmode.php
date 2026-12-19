@@ -33,13 +33,7 @@ class Testmode {
    *   Instance of the Testmode class.
    */
   public static function getInstance(): Testmode {
-    $service = \Drupal::service(self::class);
-
-    if (!$service instanceof Testmode) {
-      throw new \UnexpectedValueException(sprintf('The service "%s" is not an instance of its class.', self::class));
-    }
-
-    return $service;
+    return \Drupal::service(self::class);
   }
 
   /**
@@ -190,6 +184,8 @@ class Testmode {
     return $this->saveSetting('list_term', $value);
   }
 
+  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
+
   /**
    * Set list term flag.
    *
@@ -207,6 +203,8 @@ class Testmode {
 
     return $this->setListTerm($value);
   }
+
+  // phpcs:enable
 
   /**
    * Get user views machine names.

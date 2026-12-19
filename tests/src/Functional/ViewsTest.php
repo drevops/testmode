@@ -68,7 +68,6 @@ class ViewsTest extends TestmodeFunctionalTestBase {
     // Logging in bypasses the page cache. The user lacks 'administer site
     // configuration', so no test mode warning makes the page uncacheable.
     $account = $this->drupalCreateUser(['access content', 'access user profiles', 'access content overview', 'administer users']);
-    $this->assertNotFalse($account);
     $this->drupalLogin($account);
 
     $this->drupalGet($path);

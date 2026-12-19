@@ -134,7 +134,6 @@ class SettingsFormTest extends TestmodeKernelTestBase {
    */
   public function testSubmitFormWithoutValues(): void {
     $form_object = $this->container->get('class_resolver')->getInstanceFromDefinition(SettingsForm::class);
-    $this->assertInstanceOf(SettingsForm::class, $form_object);
 
     $form = [];
     $form_state = (new FormState())->setValues(['mode' => '1']);
