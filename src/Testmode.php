@@ -45,7 +45,7 @@ class Testmode {
   public function enableTestMode(): Testmode {
     if (!$this->isTestMode()) {
       $this->setMode(TRUE);
-      $this->invalidateCahes();
+      $this->invalidateCaches();
     }
     return $this;
   }
@@ -59,7 +59,7 @@ class Testmode {
   public function disableTestMode(): Testmode {
     if ($this->isTestMode()) {
       $this->setMode(FALSE);
-      $this->invalidateCahes();
+      $this->invalidateCaches();
     }
     return $this;
   }
@@ -85,10 +85,29 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  public function invalidateCahes(): Testmode {
+  public function invalidateCaches(): Testmode {
     Cache::invalidateTags([self::CACHE_VIEWS]);
     return $this;
   }
+
+  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
+
+  /**
+   * Invalidate caches.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   *
+   * @deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use
+   *   \Drupal\testmode\Testmode::invalidateCaches() instead.
+   */
+  public function invalidateCahes(): Testmode {
+    @trigger_error('Testmode::invalidateCahes() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::invalidateCaches() instead.', E_USER_DEPRECATED);
+
+    return $this->invalidateCaches();
+  }
+
+  // phpcs:enable
 
   /**
    * Check if test mode is enabled.
@@ -330,7 +349,7 @@ class Testmode {
     // Views are filtered only in test mode, so only then do cached views
     // depend on the settings.
     if ($this->isTestMode()) {
-      $this->invalidateCahes();
+      $this->invalidateCaches();
     }
 
     return $this;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\testmode\Testmode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -34,6 +35,63 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that invalidateCaches() invalidates cached views.
+   */
+  public function testInvalidateCaches(): void {
+    $cache = $this->setViewsCacheProbe();
+
+    $this->assertSame($this->testmode, $this->testmode->invalidateCaches());
+    $this->assertFalse($cache->get('testmode_probe'));
+  }
+
+  /**
+   * Tests that the deprecated invalidateCahes() invalidates cached views.
+   */
+  #[IgnoreDeprecations]
+  public function testInvalidateCahesDeprecated(): void {
+    $this->expectUserDeprecationMessage('Testmode::invalidateCahes() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::invalidateCaches() instead.');
+
+    $cache = $this->setViewsCacheProbe();
+
+    $this->assertSame($this->testmode, $this->testmode->invalidateCahes());
+    $this->assertFalse($cache->get('testmode_probe'));
+  }
+
+  /**
+   * Tests that a mode change invalidates cached views, and a no-op does not.
+   *
+   * @param bool $initial
+   *   Whether test mode is enabled before the change.
+   * @param bool $enable
+   *   Whether to enable test mode.
+   */
+  #[DataProvider('dataProviderModeChangeInvalidatesViews')]
+  public function testModeChangeInvalidatesViews(bool $initial, bool $enable): void {
+    $this->testmode->toggleTestMode($initial);
+    $cache = $this->setViewsCacheProbe();
+
+    $this->testmode->toggleTestMode($enable);
+
+    $this->assertSame($enable, $this->testmode->isTestMode());
+    $this->assertSame($initial !== $enable, $cache->get('testmode_probe') === FALSE);
+  }
+
+  /**
+   * Data provider for testModeChangeInvalidatesViews().
+   *
+   * @return array<string, array<int, bool>>
+   *   Test cases.
+   */
+  public static function dataProviderModeChangeInvalidatesViews(): array {
+    return [
+      'enable' => [FALSE, TRUE],
+      'disable' => [TRUE, FALSE],
+      'enable, already enabled' => [TRUE, TRUE],
+      'disable, already disabled' => [FALSE, FALSE],
+    ];
+  }
+
+  /**
    * Tests that saving a setting invalidates cached views in test mode only.
    *
    * @param string $setter
@@ -46,9 +104,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   #[DataProvider('dataProviderSetterInvalidatesViews')]
   public function testSetterInvalidatesViews(string $setter, mixed $value, bool $mode): void {
     $this->testmode->toggleTestMode($mode);
-
-    $cache = $this->container->get('cache.default');
-    $cache->set('testmode_probe', TRUE, Cache::PERMANENT, [Testmode::CACHE_VIEWS]);
+    $cache = $this->setViewsCacheProbe();
 
     $this->testmode->{$setter}($value);
 
@@ -112,6 +168,19 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $this->testmode->setNodeViews("0\ncontent");
 
     $this->assertSame(['0', 'content'], $this->testmode->getNodeViews());
+  }
+
+  /**
+   * Caches an entry tagged with the views cache tag.
+   *
+   * @return \Drupal\Core\Cache\CacheBackendInterface
+   *   The cache backend that holds the 'testmode_probe' entry.
+   */
+  protected function setViewsCacheProbe(): CacheBackendInterface {
+    $cache = $this->container->get('cache.default');
+    $cache->set('testmode_probe', TRUE, Cache::PERMANENT, [Testmode::CACHE_VIEWS]);
+
+    return $cache;
   }
 
 }
