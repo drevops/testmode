@@ -36,8 +36,14 @@ class TestmodeTest extends UnitTestCase {
     return [
       ['', '', TRUE],
       ['t', 't', TRUE],
-      ['t', 'text', TRUE],
+      ['t', 'text', FALSE],
+      ['text', 't', FALSE],
       ['text', 'text', TRUE],
+      ['text', 'moretextmore', FALSE],
+
+      // Case-insensitive.
+      ['TEXT', 'text', TRUE],
+      ['text%', 'TEXTMORE', TRUE],
 
       // One or more characters.
       ['text%', 'text', TRUE],
@@ -79,10 +85,23 @@ class TestmodeTest extends UnitTestCase {
       ['text\%', 'text%', TRUE],
       ['text\%suffix', 'text%suffix', TRUE],
       ['text\_', 'text_', TRUE],
-      ['text\_', 'text_suffix', TRUE],
+      ['text\_', 'textA', FALSE],
+      ['text\_', 'text_suffix', FALSE],
+      ['text\\', 'text\\', TRUE],
 
       // Mix of normal and escape LIKE characters.
       ['text\%text2%', 'text%text2suffix', TRUE],
+
+      // Regex delimiter and metacharacters.
+      ['a/b', 'a/b', TRUE],
+      ['%/%', 'path/to', TRUE],
+      ['a.c', 'abc', FALSE],
+      ['.*', 'anything', FALSE],
+
+      // Multibyte characters and new lines.
+      ['caf_', 'café', TRUE],
+      ['%', "line\nline", TRUE],
+      ['a_b', "a\nb", TRUE],
     ];
   }
 
@@ -130,10 +149,14 @@ class TestmodeTest extends UnitTestCase {
 
         c', ['a aa', 'b', 'c'],
       ],
+      // Lines that PHP treats as empty.
+      ['0', ['0']],
+      ["0\n\n1", ['0', '1']],
       // Array as input.
       [
         ['a', 'b'], ['a', 'b'],
       ],
+      [['0', ' ', ' b '], ['0', 'b']],
     ];
   }
 
@@ -170,9 +193,11 @@ class TestmodeTest extends UnitTestCase {
       [[' a ', 'b'], ' a ' . PHP_EOL . 'b'],
       [[' a ', '', 'b'], ' a ' . PHP_EOL . 'b'],
       [[' a ', ' ', 'b'], ' a ' . PHP_EOL . ' ' . PHP_EOL . 'b'],
+      [['0', '', '1'], '0' . PHP_EOL . '1'],
       // String as input.
       ['', ''],
       ['a', 'a'],
+      ['0', '0'],
     ];
   }
 

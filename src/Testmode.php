@@ -9,21 +9,16 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\State\StateInterface;
 
 /**
- * Handles all module operations.
+ * Stores the test mode flag and the settings of the pattern filters.
  *
  * @package Drupal\testmode
  */
 class Testmode {
 
   /**
-   * Defines cache key for views.
+   * Cache tag of every view that test mode can filter.
    */
   public const CACHE_VIEWS = 'testmode:views';
-
-  /**
-   * The Testmode singleton.
-   */
-  protected static ?Testmode $instance = NULL;
 
   public function __construct(
     protected ConfigFactoryInterface $configFactory,
@@ -32,17 +27,13 @@ class Testmode {
   }
 
   /**
-   * Get the Testmode class instance.
+   * Get the Testmode service of the current container.
    *
    * @return \Drupal\testmode\Testmode
    *   Instance of the Testmode class.
    */
   public static function getInstance(): Testmode {
-    if (!self::$instance instanceof Testmode) {
-      self::$instance = new self(\Drupal::configFactory(), \Drupal::state());
-    }
-
-    return self::$instance;
+    return \Drupal::service(self::class);
   }
 
   /**
@@ -131,8 +122,7 @@ class Testmode {
    *   Array of node views machine names.
    */
   public function getNodeViews(): array {
-    $value = $this->configFactory->get('testmode.settings')->get('views_node');
-    return is_array($value) ? $value : [];
+    return $this->getList('views_node');
   }
 
   /**
@@ -145,10 +135,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setNodeViews(array|string $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('views_node', self::multilineToArray($value))
-      ->save();
-    return $this;
+    return $this->saveSetting('views_node', self::multilineToArray($value));
   }
 
   /**
@@ -158,8 +145,7 @@ class Testmode {
    *   Array of term views machine names.
    */
   public function getTermViews(): array {
-    $value = $this->configFactory->get('testmode.settings')->get('views_term');
-    return is_array($value) ? $value : [];
+    return $this->getList('views_term');
   }
 
   /**
@@ -172,10 +158,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setTermViews(array|string $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('views_term', self::multilineToArray($value))
-      ->save();
-    return $this;
+    return $this->saveSetting('views_term', self::multilineToArray($value));
   }
 
   /**
@@ -197,12 +180,31 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  public function setTermsList(bool $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('list_term', $value)
-      ->save();
-    return $this;
+  public function setListTerm(bool $value): Testmode {
+    return $this->saveSetting('list_term', $value);
   }
+
+  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
+
+  /**
+   * Set list term flag.
+   *
+   * @param bool $value
+   *   Flag to set the value.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   *
+   * @deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use
+   *   \Drupal\testmode\Testmode::setListTerm() instead.
+   */
+  public function setTermsList(bool $value): Testmode {
+    @trigger_error('Testmode::setTermsList() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::setListTerm() instead.', E_USER_DEPRECATED);
+
+    return $this->setListTerm($value);
+  }
+
+  // phpcs:enable
 
   /**
    * Get user views machine names.
@@ -211,8 +213,7 @@ class Testmode {
    *   Array of user views machine names.
    */
   public function getUserViews(): array {
-    $value = $this->configFactory->get('testmode.settings')->get('views_user');
-    return is_array($value) ? $value : [];
+    return $this->getList('views_user');
   }
 
   /**
@@ -225,10 +226,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setUserViews(array|string $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('views_user', self::multilineToArray($value))
-      ->save();
-    return $this;
+    return $this->saveSetting('views_user', self::multilineToArray($value));
   }
 
   /**
@@ -238,8 +236,7 @@ class Testmode {
    *   Array of node patterns.
    */
   public function getNodePatterns(): array {
-    $value = $this->configFactory->get('testmode.settings')->get('pattern_node');
-    return is_array($value) ? $value : [];
+    return $this->getList('pattern_node');
   }
 
   /**
@@ -252,10 +249,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setNodePatterns(array|string $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('pattern_node', self::multilineToArray($value))
-      ->save();
-    return $this;
+    return $this->saveSetting('pattern_node', self::multilineToArray($value));
   }
 
   /**
@@ -265,8 +259,7 @@ class Testmode {
    *   Array of term patterns.
    */
   public function getTermPatterns(): array {
-    $value = $this->configFactory->get('testmode.settings')->get('pattern_term');
-    return is_array($value) ? $value : [];
+    return $this->getList('pattern_term');
   }
 
   /**
@@ -279,10 +272,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setTermPatterns(array|string $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('pattern_term', self::multilineToArray($value))
-      ->save();
-    return $this;
+    return $this->saveSetting('pattern_term', self::multilineToArray($value));
   }
 
   /**
@@ -292,8 +282,7 @@ class Testmode {
    *   Array of user patterns.
    */
   public function getUserPatterns(): array {
-    $value = $this->configFactory->get('testmode.settings')->get('pattern_user');
-    return is_array($value) ? $value : [];
+    return $this->getList('pattern_user');
   }
 
   /**
@@ -306,20 +295,59 @@ class Testmode {
    *   Current class instance.
    */
   public function setUserPatterns(array|string $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')
-      ->set('pattern_user', self::multilineToArray($value))
-      ->save();
+    return $this->saveSetting('pattern_user', self::multilineToArray($value));
+  }
+
+  /**
+   * Gets a list setting.
+   *
+   * @param string $key
+   *   The key under 'testmode.settings'.
+   *
+   * @return string[]
+   *   The stored list, or an empty array when the value is not an array.
+   */
+  protected function getList(string $key): array {
+    $value = $this->configFactory->get('testmode.settings')->get($key);
+
+    return is_array($value) ? $value : [];
+  }
+
+  /**
+   * Saves a setting.
+   *
+   * @param string $key
+   *   The key under 'testmode.settings'.
+   * @param mixed $value
+   *   The value to save.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   */
+  protected function saveSetting(string $key, mixed $value): Testmode {
+    $this->configFactory->getEditable('testmode.settings')->set($key, $value)->save();
+
+    // Views are filtered only in test mode, so only then do cached views
+    // depend on the settings.
+    if ($this->isTestMode()) {
+      $this->invalidateCahes();
+    }
+
     return $this;
   }
 
   /**
-   * Match subject to a MySQL LIKE pattern.
+   * Match a subject to an SQL LIKE pattern.
+   *
+   * The pattern matches the whole subject, case-insensitively, as LIKE does
+   * under the default collations of the Drupal database drivers.
    *
    * Not called in this module; other modules can call it from their alter
    * hooks.
    *
    * @param string $like_pattern
-   *   Pattern in MySQL LIKE format.
+   *   Pattern in SQL LIKE format: '%' matches any number of characters, '_'
+   *   matches 1 character and '\' escapes the next character.
    * @param string $subject
    *   String subject to match.
    *
@@ -327,44 +355,57 @@ class Testmode {
    *   TRUE if subject matches pattern, FALSE otherwise.
    */
   public static function matchLike(string $like_pattern, string $subject): bool {
-    $like_pattern = str_replace('\%', 'LIKE_PERCENT_CHARACTER_PLACEHOLDER', $like_pattern);
-    $like_pattern = str_replace('\_', 'LIKE_UNDERSCORE_CHARACTER_PLACEHOLDER', $like_pattern);
-    $like_pattern = preg_quote($like_pattern);
-    $like_pattern = str_replace('LIKE_PERCENT_CHARACTER_PLACEHOLDER', '\%', $like_pattern);
-    $like_pattern = str_replace('LIKE_UNDERSCORE_CHARACTER_PLACEHOLDER', '\_', $like_pattern);
-    $like_pattern = preg_replace('/(?<!\\\\)\%/i', '.*', $like_pattern);
-    $like_pattern = preg_replace('/(?<!\\\\)\_/', '.', (string) $like_pattern);
-    $pattern = '/' . $like_pattern . '/';
+    $characters = mb_str_split($like_pattern);
+    $count = count($characters);
+    $regex = '';
 
-    return (bool) preg_match($pattern, $subject);
+    for ($i = 0; $i < $count; $i++) {
+      $character = $characters[$i];
+
+      if ($character === '\\' && $i + 1 < $count) {
+        $regex .= preg_quote($characters[++$i], '/');
+        continue;
+      }
+
+      $regex .= match ($character) {
+        '%' => '.*',
+        '_' => '.',
+        default => preg_quote($character, '/'),
+      };
+    }
+
+    return preg_match('/\A' . $regex . '\z/isu', $subject) === 1;
   }
 
   /**
-   * Convert a multi-line string into an array.
+   * Convert a multi-line string or an array into a list of non-empty lines.
    *
    * @param string[]|string $string
-   *   String value to convert.
+   *   String delimited by a new line, or an array of lines.
    *
    * @return string[]
-   *   Array of values.
+   *   Trimmed lines, without empty ones.
    */
   public static function multilineToArray(array|string $string): array {
     $lines = is_array($string) ? $string : explode("\n", str_replace("\r\n", "\n", $string));
-    return array_values(array_filter(array_map(trim(...), $lines)));
+    $lines = array_map(trim(...), $lines);
+
+    return array_values(array_filter($lines, static fn(string $line): bool => $line !== ''));
   }
 
   /**
-   * Convert an array into a multi-line string.
+   * Convert an array or a string into a multi-line string.
    *
    * @param string[]|string $array
-   *   Array to convert.
+   *   Array of lines, or a single line.
    *
    * @return string
-   *   String value of the array.
+   *   Non-empty lines delimited by a new line.
    */
   public static function arrayToMultiline(array|string $array): string {
     $array = is_array($array) ? $array : [$array];
-    return implode(PHP_EOL, array_filter($array));
+
+    return implode(PHP_EOL, array_filter($array, static fn(string $line): bool => $line !== ''));
   }
 
 }

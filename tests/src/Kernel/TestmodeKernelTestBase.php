@@ -20,7 +20,7 @@ abstract class TestmodeKernelTestBase extends KernelTestBase {
   protected static $modules = ['system', 'user', 'testmode'];
 
   /**
-   * The Testmode instance bound to the current container.
+   * The Testmode service of the current container.
    */
   protected Testmode $testmode;
 
@@ -32,20 +32,7 @@ abstract class TestmodeKernelTestBase extends KernelTestBase {
 
     $this->installConfig(['testmode']);
 
-    $this->resetTestmode();
-  }
-
-  /**
-   * Drops the Testmode singleton and binds a new one to the container.
-   *
-   * The singleton keeps the config factory and state services it was built
-   * with, so it is rebuilt after the container changes.
-   */
-  protected function resetTestmode(): void {
-    $property = new \ReflectionProperty(Testmode::class, 'instance');
-    $property->setValue(NULL, NULL);
-
-    $this->testmode = Testmode::getInstance();
+    $this->testmode = $this->service(Testmode::class);
   }
 
   /**

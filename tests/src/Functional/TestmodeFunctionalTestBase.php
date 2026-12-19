@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
+use Drupal\Core\Language\LanguageInterface;
 use Drupal\Tests\views\Functional\ViewTestBase;
+use Drupal\taxonomy\Entity\Term;
+use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\testmode\Testmode;
 use Drupal\views\Tests\ViewTestData;
 
 /**
- * Base class for all Testmode Views tests.
+ * Base class for Testmode functional tests.
  */
 abstract class TestmodeFunctionalTestBase extends ViewTestBase {
 
@@ -26,22 +29,26 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
   protected static $modules = ['testmode', 'testmode_test'];
 
   /**
-   * Instance of the Testmode class.
-   *
-   * @var \Drupal\testmode\Testmode
+   * The Testmode service.
    */
-  protected $testmode;
+  protected Testmode $testmode;
+
+  /**
+   * The vocabulary that holds the created terms.
+   */
+  protected Vocabulary $vocabulary;
 
   /**
    * {@inheritdoc}
    */
-  protected function setUp($import_test_views = TRUE, $modules = ['views_test_config']): void {
-    parent::setUp($import_test_views);
+  protected function setUp($import_test_views = TRUE, $modules = ['testmode_test']): void {
+    // The article type is created before the test views are imported.
+    parent::setUp(FALSE);
 
     if ($import_test_views) {
       $this->drupalCreateContentType(['type' => 'article']);
 
-      ViewTestData::createTestViews(static::class, ['testmode_test']);
+      ViewTestData::createTestViews(static::class, $modules);
     }
 
     $this->testmode = Testmode::getInstance();
@@ -56,43 +63,128 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
   }
 
   /**
-   * Creates nodes.
+   * Creates entities that the patterns of their type match or do not match.
+   *
+   * Nodes and terms are matched by the '[TEST%' and '[OTHERTEST%' patterns.
+   * Users are matched by the '%@example.com' and '%@otherexample.com'
+   * patterns. Matching terms have a higher weight, so term trees list them
+   * after the other terms under any collation.
+   *
+   * @param string $type
+   *   The type: 'node', 'term' or 'user'.
+   * @param int $count
+   *   The number of entities that do not match, in addition to 2.
+   *
+   * @return array{matching: string[], other: string[]}
+   *   The labels of the created entities: node titles, term names or user
+   *   names.
    */
-  protected function createNodes(int $count = 0): void {
-    for ($i = 0; $i < $count + 2; $i++) {
-      $this->drupalCreateNode([
-        'type' => 'article',
-        'title' => sprintf('Article %s %s', $i + 1, $this->randomMachineName()),
-      ]);
+  protected function createEntities(string $type, int $count = 0): array {
+    $word = match ($type) {
+      'node' => 'Article',
+      'term' => 'Term',
+      'user' => 'User',
+      default => throw new \InvalidArgumentException(sprintf('Unknown type "%s".', $type)),
+    };
+
+    $labels = ['matching' => [], 'other' => []];
+
+    for ($i = 1; $i <= $count + 2; $i++) {
+      $labels['other'][] = $this->createEntity($type, sprintf('%s %d %s', $word, $i, $this->randomMachineName()), 'somedomain.com');
     }
 
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 1, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 2, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 3, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 4, $this->randomMachineName()),
-    ]);
+    foreach (['[TEST]' => 'example.com', '[OTHERTEST]' => 'otherexample.com'] as $prefix => $domain) {
+      for ($j = 1; $j <= 2; $j++) {
+        $labels['matching'][] = $this->createEntity($type, sprintf('%s %s %d %s', $prefix, $word, $i++, $this->randomMachineName()), $domain, 1);
+      }
+    }
+
+    return $labels;
   }
 
   /**
-   * Checks that current response header contains a value.
+   * Gets the patterns that match the entities from createEntities().
+   *
+   * @param string $type
+   *   The type: 'node', 'term' or 'user'.
+   *
+   * @return string[]
+   *   The patterns.
    */
-  public function responseHeaderContains(string $name, string $value): void {
-    // @phpstan-ignore-next-line
-    $actual = $this->session->getResponseHeader($name);
-    $message = sprintf('Current response header "%s" contains "%s", but "%s" expected.', $name, $actual, $value);
+  protected function patterns(string $type): array {
+    return $type === 'user' ? ['%@example.com', '%@otherexample.com'] : ['[TEST%', '[OTHERTEST%'];
+  }
 
-    $this->assertContains($value, $actual, $message);
+  /**
+   * Asserts that the page shows only the given labels.
+   *
+   * @param string[] $visible
+   *   Labels that the page shows.
+   * @param string[] $hidden
+   *   Labels that the page does not show.
+   */
+  protected function assertLabels(array $visible, array $hidden): void {
+    foreach ($visible as $label) {
+      $this->assertSession()->pageTextContains($label);
+    }
+
+    foreach ($hidden as $label) {
+      $this->assertSession()->pageTextNotContains($label);
+    }
+  }
+
+  /**
+   * Creates an entity.
+   *
+   * @param string $type
+   *   The type: 'node', 'term' or 'user'.
+   * @param string $label
+   *   The node title, term name or user name.
+   * @param string $domain
+   *   The mail domain of a user.
+   * @param int $weight
+   *   The weight of a term.
+   *
+   * @return string
+   *   The label.
+   */
+  protected function createEntity(string $type, string $label, string $domain, int $weight = 0): string {
+    match ($type) {
+      'node' => $this->drupalCreateNode(['type' => 'article', 'title' => $label]),
+      'term' => $this->createTerm($label, $weight),
+      'user' => $this->drupalCreateUser([], $label, FALSE, ['mail' => str_replace(' ', '_', $label) . '@' . $domain]),
+      default => throw new \InvalidArgumentException(sprintf('Unknown type "%s".', $type)),
+    };
+
+    return $label;
+  }
+
+  /**
+   * Creates a term in the 'testmode_tags' vocabulary.
+   *
+   * @param string $name
+   *   The term name.
+   * @param int $weight
+   *   The term weight.
+   *
+   * @return \Drupal\taxonomy\Entity\Term
+   *   The created term.
+   */
+  protected function createTerm(string $name, int $weight = 0): Term {
+    if (!isset($this->vocabulary)) {
+      $this->vocabulary = Vocabulary::create(['name' => 'Testmode tags', 'vid' => 'testmode_tags']);
+      $this->vocabulary->save();
+    }
+
+    $term = Term::create([
+      'name' => $name,
+      'vid' => $this->vocabulary->id(),
+      'weight' => $weight,
+      'langcode' => LanguageInterface::LANGCODE_NOT_SPECIFIED,
+    ]);
+    $term->save();
+
+    return $term;
   }
 
 }

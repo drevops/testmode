@@ -1,7 +1,7 @@
 views_node:
   - content
-views_term:
-  - ''
+views_term: []
+list_term: true
 views_user:
   - user_admin_people
 pattern_node:
@@ -10,4 +10,3 @@ pattern_term:
   - '[TEST%'
 pattern_user:
   - '%example%'
-list_term: true

@@ -9,12 +9,8 @@ use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
-use Drupal\search_api\Item\FieldInterface;
 use Drupal\search_api\IndexInterface;
 use Drupal\search_api\Plugin\views\query\SearchApiQuery;
-use Drupal\search_api\Query\ConditionGroup;
-use Drupal\search_api\Query\ConditionGroupInterface;
-use Drupal\search_api\Query\ConditionInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\testmode\Hook\TestmodeViewsHooks;
@@ -278,51 +274,63 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests the conditions added to a Search API query.
-   *
-   * @param string $view_list
-   *   The view list the view is added to: 'node', 'term' or 'user'.
-   * @param array<string, array<int, string>> $index_fields
-   *   Indexed fields, keyed by field ID, as datasource ID and property path.
-   * @param string[] $patterns
-   *   The patterns to configure for the view list.
-   * @param array<int, array<int, string>> $expected
-   *   The expected conditions, as field ID, value and operator.
+   * Tests that a listed view stays unfiltered without the entity table.
    */
-  #[DataProvider('dataProviderSearchApiQuery')]
-  public function testSearchApiQuery(string $view_list, array $index_fields, array $patterns, array $expected): void {
-    $setters = [
-      'node' => ['setNodeViews', 'setNodePatterns'],
-      'term' => ['setTermViews', 'setTermPatterns'],
-      'user' => ['setUserViews', 'setUserPatterns'],
-    ];
-    [$views_setter, $patterns_setter] = $setters[$view_list];
+  public function testViewWithoutEntityTableUnfiltered(): void {
+    $this->importFixtureView('test_testmode_user');
 
-    $this->testmode->{$views_setter}(['search_view']);
-    $this->testmode->{$patterns_setter}($patterns);
-    $this->testmode->enableTestMode();
-
-    $fields = [];
-    foreach ($index_fields as $field_id => [$datasource_id, $property_path]) {
-      $field = $this->createMock(FieldInterface::class);
-      $field->method('getDatasourceId')->willReturn($datasource_id);
-      $field->method('getPropertyPath')->willReturn($property_path);
-      $fields[$field_id] = $field;
+    foreach (['qa@example.com', 'editor@site.test'] as $mail) {
+      $this->createEntity('user', $mail);
     }
 
-    $index = $this->createMock(IndexInterface::class);
-    $index->method('getFields')->willReturn($fields);
+    $this->testmode->setNodeViews(['test_testmode_user']);
+    $this->testmode->setNodePatterns(['[TEST%']);
+    $this->testmode->enableTestMode();
 
-    $added = [];
+    $this->assertSame(['editor@site.test', 'qa@example.com'], $this->executeView('test_testmode_user', 'user'));
+  }
+
+  /**
+   * Tests the condition added to a Search API query.
+   *
+   * @param string[] $titles
+   *   Titles of the nodes to create.
+   * @param string[] $patterns
+   *   The node patterns to configure.
+   * @param bool $valid_datasource
+   *   Whether the index holds the node datasource.
+   * @param string[]|null $expected
+   *   The expected item IDs of the condition. An empty array expects the
+   *   query to be aborted, NULL expects no change.
+   */
+  #[DataProvider('dataProviderSearchApiQuery')]
+  public function testSearchApiQuery(array $titles, array $patterns, bool $valid_datasource, ?array $expected): void {
+    foreach ($titles as $title) {
+      $this->createEntity('node', $title);
+    }
+
+    $this->testmode->setNodeViews(['search_view']);
+    $this->testmode->setNodePatterns($patterns);
+    $this->testmode->enableTestMode();
+
+    $index = $this->createMock(IndexInterface::class);
+    $index->method('isValidDatasource')->with('entity:node')->willReturn($valid_datasource);
+
     $query = $this->createMock(SearchApiQuery::class);
     $query->method('getIndex')->willReturn($index);
-    $query->method('createConditionGroup')->willReturnCallback(static fn(string $conjunction): ConditionGroup => new ConditionGroup($conjunction));
-    $query->method('addConditionGroup')->willReturnCallback(static function (ConditionGroupInterface $condition_group, int $group = 0) use (&$added, $query): SearchApiQuery {
-      $added[] = [$condition_group, $group];
 
-      return $query;
-    });
-    $query->expects($this->never())->method('addWhere');
+    if ($expected === NULL) {
+      $query->expects($this->never())->method('addCondition');
+      $query->expects($this->never())->method('abort');
+    }
+    elseif ($expected === []) {
+      $query->expects($this->never())->method('addCondition');
+      $query->expects($this->once())->method('abort');
+    }
+    else {
+      $query->expects($this->once())->method('addCondition')->with('search_api_id', $expected, 'IN', 0);
+      $query->expects($this->never())->method('abort');
+    }
 
     $view = $this->createMock(ViewExecutable::class);
     $view->method('id')->willReturn('search_view');
@@ -331,27 +339,6 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $this->service(TestmodeViewsHooks::class)->viewsQueryAlter($view, $query);
 
     $this->assertContains(Testmode::CACHE_VIEWS, $view->element['#cache']['tags']);
-
-    if ($expected === []) {
-      $this->assertSame([], $added);
-
-      return;
-    }
-
-    $this->assertCount(1, $added);
-    [$condition_group, $group] = $added[0];
-    $this->assertSame(0, $group, 'The patterns are added to where group 0.');
-    $this->assertSame('OR', $condition_group->getConjunction());
-
-    $conditions = array_map(static function (ConditionInterface|ConditionGroupInterface $condition): array {
-      if (!$condition instanceof ConditionInterface) {
-        throw new \UnexpectedValueException('The pattern group holds a nested group.');
-      }
-
-      return [$condition->getField(), $condition->getValue(), $condition->getOperator()];
-    }, $condition_group->getConditions());
-
-    $this->assertSame($expected, $conditions);
   }
 
   /**
@@ -361,46 +348,13 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    *   Test cases.
    */
   public static function dataProviderSearchApiQuery(): array {
+    $titles = ['[TEST] Article 1', 'Article 2', '[OTHERTEST] Article 3'];
+
     return [
-      'node title field' => [
-        'node',
-        [
-          'author' => ['entity:node', 'uid:entity:name'],
-          'content_title' => ['entity:node', 'title'],
-        ],
-        ['[TEST%', '[OTHERTEST%'],
-        [['content_title', '[TEST%', '='], ['content_title', '[OTHERTEST%', '=']],
-      ],
-      'term name field' => [
-        'term',
-        ['term_name' => ['entity:taxonomy_term', 'name']],
-        ['[TEST%'],
-        [['term_name', '[TEST%', '=']],
-      ],
-      'user mail field' => [
-        'user',
-        ['mail' => ['entity:user', 'mail']],
-        ['%@example.com'],
-        [['mail', '%@example.com', '=']],
-      ],
-      'property on another datasource' => [
-        'node',
-        ['title' => ['entity:taxonomy_term', 'title']],
-        ['[TEST%'],
-        [],
-      ],
-      'no field for the property' => [
-        'node',
-        ['body' => ['entity:node', 'body']],
-        ['[TEST%'],
-        [],
-      ],
-      'no patterns' => [
-        'node',
-        ['content_title' => ['entity:node', 'title']],
-        [],
-        [],
-      ],
+      'matching items' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/1:en', 'entity:node/3:en']],
+      'no matching items' => [$titles, ['[QA%'], TRUE, []],
+      'index without the datasource' => [$titles, ['[TEST%'], FALSE, NULL],
+      'no patterns' => [$titles, [], TRUE, NULL],
     ];
   }
 

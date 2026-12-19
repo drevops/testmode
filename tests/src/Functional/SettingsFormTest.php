@@ -114,7 +114,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     $this->submitForm([
       'mode' => '0',
     ], 'Save configuration');
-    $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
+    $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
   }
 

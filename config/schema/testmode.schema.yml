@@ -14,14 +14,14 @@ testmode.settings:
       type: sequence
       sequence:
         type: string
+    list_term:
+      label: 'Flag to apply test mode to Terms Overview page'
+      type: boolean
     views_user:
       label: 'List of user views'
       type: sequence
       sequence:
         type: string
-    list_term:
-      label: 'Flag to apply test mode to Terms Overview page'
-      type: boolean
     pattern_node:
       label: 'List of patterns for nodes'
       type: sequence

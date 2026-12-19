@@ -8,6 +8,7 @@ use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\testmode\PatternFilter;
 use Drupal\testmode\Testmode;
 
 /**
@@ -17,6 +18,7 @@ class TestmodeTaxonomyHooks {
 
   public function __construct(
     protected Testmode $testmode,
+    protected PatternFilter $patternFilter,
     protected RouteMatchInterface $routeMatch,
   ) {
   }
@@ -39,20 +41,9 @@ class TestmodeTaxonomyHooks {
       return;
     }
 
-    // An empty condition group compiles to invalid SQL.
-    $patterns = $this->testmode->getTermPatterns();
-    if ($patterns === []) {
-      return;
-    }
-
-    $query->join('taxonomy_term_field_data', 'ttfd', 'ttfd.tid = t.tid');
-
-    $or = $query->orConditionGroup();
-    foreach ($patterns as $pattern) {
-      $or->condition('ttfd.name', $pattern, 'LIKE');
-    }
-
-    $query->condition($or);
+    // The term tree query selects 1 row per term from the term data table, in
+    // the default language, so the condition goes on that table directly.
+    $this->patternFilter->addCondition($query, 'term');
   }
 
 }
