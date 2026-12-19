@@ -56,7 +56,6 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of views.
     $this->testmode->setNodeViews('test_testmode_searchapi');
 
     $this->drupalGet('/search');

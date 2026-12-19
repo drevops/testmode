@@ -51,7 +51,6 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
     $testmode = $this->testmode;
     $testmode->{$setter}($stored_value);
 
-    // Sanity check: without an override the getter reflects the stored value.
     $this->assertSame($stored_value, $testmode->{$getter}(), sprintf('Stored value is returned by %s() before the override is installed.', $getter));
 
     $GLOBALS['config']['testmode.settings'][$config_key] = $override_value;

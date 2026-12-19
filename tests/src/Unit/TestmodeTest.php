@@ -10,21 +10,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Class TestmodeTest.
- *
- * Tests for Testmode module.
+ * Tests the Testmode module.
  *
  * @group Testmode
- *
- * @package Drupal\testmode\Tests
  */
 #[Group('Testmode')]
 class TestmodeTest extends UnitTestCase {
 
   /**
-   * Test for Testmode::matchLike().
-   *
-   * Test for matchLike().
+   * Tests Testmode::matchLike().
    */
   #[DataProvider('dataProviderMatchLike')]
   public function testMatchLike(string $pattern, string $subject, bool $expected): void {
@@ -36,7 +30,7 @@ class TestmodeTest extends UnitTestCase {
    * Data provider for testMatchLike().
    *
    * @return array<array<mixed>>
-   *   Data provider for test.
+   *   Test cases.
    */
   public static function dataProviderMatchLike(): array {
     return [
@@ -93,12 +87,12 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
-   * Test for Testmode::multilineToArray().
+   * Tests Testmode::multilineToArray().
    *
    * @param string|array<string> $string
-   *   String or array of string want to test.
+   *   The string or array of strings under test.
    * @param array<string> $expected
-   *   Expected array string.
+   *   The expected array of strings.
    */
   #[DataProvider('dataProviderMultilineToArray')]
   public function testMultilineToArray(string|array $string, array $expected): void {
@@ -107,10 +101,10 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
-   * Data provider for multilineToArray().
+   * Data provider for testMultilineToArray().
    *
    * @return array<array<mixed>>
-   *   Provider data for test.
+   *   Test cases.
    */
   public static function dataProviderMultilineToArray(): array {
     return [
@@ -144,12 +138,12 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
-   * Test for Testmode::arrayToMultiline().
+   * Tests Testmode::arrayToMultiline().
    *
    * @param array<string>|string $array
-   *   Array test.
+   *   The array under test.
    * @param string $expected
-   *   String expected.
+   *   The expected string.
    */
   #[DataProvider('dataProviderArrayToMultiline')]
   public function testArrayToMultiline(array|string $array, string $expected): void {
@@ -161,7 +155,7 @@ class TestmodeTest extends UnitTestCase {
    * Data provider for testArrayToMultiline().
    *
    * @return array<array<mixed>>
-   *   Provider test data.
+   *   Test cases.
    */
   public static function dataProviderArrayToMultiline(): array {
     return [

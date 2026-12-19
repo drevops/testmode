@@ -48,7 +48,7 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
   }
 
   /**
-   * Helper to login as Admin user.
+   * Logs in as an administrator.
    */
   protected function drupalLoginAdmin(): void {
     $user = $this->createUser([], NULL, TRUE);
@@ -56,7 +56,7 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
   }
 
   /**
-   * Helper to create nodes.
+   * Creates nodes.
    */
   protected function createNodes(int $count = 0): void {
     for ($i = 0; $i < $count + 2; $i++) {

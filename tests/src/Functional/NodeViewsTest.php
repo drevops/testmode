@@ -48,7 +48,6 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of views.
     $this->testmode->setNodeViews('test_testmode_node');
 
     $this->drupalGet('/test-testmode-node');
@@ -97,10 +96,8 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of Testmode views.
     $this->testmode->setNodeViews('test_testmode_node');
 
-    // Enable Tag caching for this view.
     $view = Views::getView('test_testmode_node');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [
@@ -148,7 +145,6 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
       '[OTHERTEST%',
     ]));
 
-    // Disable Tag caching for this view.
     $view = Views::getView('content');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [

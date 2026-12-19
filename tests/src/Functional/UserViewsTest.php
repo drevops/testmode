@@ -46,7 +46,6 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($user_with_access_user_profiles_permission);
     $this->drupalLogin($user_with_access_user_profiles_permission);
 
-    // Add test view to a list of views.
     $this->testmode->setUserViews('test_testmode_user');
 
     $this->drupalGet('/test-testmode-user');
@@ -95,10 +94,8 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($user_with_access_user_profiles_permission);
     $this->drupalLogin($user_with_access_user_profiles_permission);
 
-    // Add test view to a list of views.
     $this->testmode->setUserViews('test_testmode_user');
 
-    // Enable Tag caching for this view.
     $view = Views::getView('test_testmode_user');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [
@@ -146,7 +143,6 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
       '%otherexample%',
     ]));
 
-    // Disable Tag caching for this view.
     $view = Views::getView('user_admin_people');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [
@@ -187,7 +183,7 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
   }
 
   /**
-   * Helper to create users.
+   * Creates users.
    */
   protected function createUsers(int $count = 0): void {
     for ($i = 0; $i < $count + 2; $i++) {
