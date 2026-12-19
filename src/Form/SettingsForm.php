@@ -148,13 +148,13 @@ class SettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     parent::submitForm($form, $form_state);
 
-    $this->testmode->setNodeViews($form_state->getValue('views_node'));
-    $this->testmode->setTermViews($form_state->getValue('views_term'));
-    $this->testmode->setUserViews($form_state->getValue('views_user'));
-    $this->testmode->setTermsList((bool) $form_state->getValue('list_term'));
-    $this->testmode->setNodePatterns($form_state->getValue('pattern_node'));
-    $this->testmode->setTermPatterns($form_state->getValue('pattern_term'));
-    $this->testmode->setUserPatterns($form_state->getValue('pattern_user'));
+    $this->testmode->setNodeViews((string) $form_state->getValue('views_node'));
+    $this->testmode->setTermViews((string) $form_state->getValue('views_term'));
+    $this->testmode->setListTerm((bool) $form_state->getValue('list_term'));
+    $this->testmode->setUserViews((string) $form_state->getValue('views_user'));
+    $this->testmode->setNodePatterns((string) $form_state->getValue('pattern_node'));
+    $this->testmode->setTermPatterns((string) $form_state->getValue('pattern_term'));
+    $this->testmode->setUserPatterns((string) $form_state->getValue('pattern_user'));
     $this->testmode->toggleTestMode((bool) $form_state->getValue('mode'));
   }
 
