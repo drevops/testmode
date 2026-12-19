@@ -27,8 +27,9 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
   /**
    * Tests the first overview page with and without test mode.
    *
-   * The overview shows 10 terms per page, and the matching terms sort after
-   * the other ones, so they are on the first page only when filtered.
+   * The overview shows 10 terms per page, and the matching terms have a
+   * higher weight than the other ones, so they are on the first page only
+   * when filtered.
    *
    * @param bool $list_term
    *   Whether the term overview is configured for filtering.
@@ -46,7 +47,7 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
 
     $this->drupalGet('/admin/structure/taxonomy/manage/testmode_tags/overview');
     $this->assertSession()->responseHeaderContains('X-Drupal-Dynamic-Cache', 'UNCACHEABLE');
-    $this->assertLabels([$labels['other'][0]], $labels['matching']);
+    $this->assertFirstPage($labels);
 
     $this->testmode->enableTestMode();
 
@@ -59,7 +60,7 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
       return;
     }
 
-    $this->assertLabels([$labels['other'][0]], $labels['matching']);
+    $this->assertFirstPage($labels);
   }
 
   /**
@@ -73,6 +74,20 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
       'overview listed' => [TRUE],
       'overview not listed' => [FALSE],
     ];
+  }
+
+  /**
+   * Asserts that the page shows other terms and no matching term.
+   *
+   * @param array{matching: string[], other: string[]} $labels
+   *   The labels from createEntities().
+   */
+  protected function assertFirstPage(array $labels): void {
+    $text = $this->getSession()->getPage()->getText();
+    $shown = array_filter($labels['other'], static fn(string $label): bool => str_contains($text, $label));
+
+    $this->assertNotEmpty($shown);
+    $this->assertLabels([], $labels['matching']);
   }
 
 }

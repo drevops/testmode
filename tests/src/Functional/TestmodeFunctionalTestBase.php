@@ -67,7 +67,8 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
    *
    * Nodes and terms are matched by the '[TEST%' and '[OTHERTEST%' patterns.
    * Users are matched by the '%@example.com' and '%@otherexample.com'
-   * patterns.
+   * patterns. Matching terms have a higher weight, so term trees list them
+   * after the other terms under any collation.
    *
    * @param string $type
    *   The type: 'node', 'term' or 'user'.
@@ -94,7 +95,7 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
 
     foreach (['[TEST]' => 'example.com', '[OTHERTEST]' => 'otherexample.com'] as $prefix => $domain) {
       for ($j = 1; $j <= 2; $j++) {
-        $labels['matching'][] = $this->createEntity($type, sprintf('%s %s %d %s', $prefix, $word, $i++, $this->randomMachineName()), $domain);
+        $labels['matching'][] = $this->createEntity($type, sprintf('%s %s %d %s', $prefix, $word, $i++, $this->randomMachineName()), $domain, 1);
       }
     }
 
@@ -141,14 +142,16 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
    *   The node title, term name or user name.
    * @param string $domain
    *   The mail domain of a user.
+   * @param int $weight
+   *   The weight of a term.
    *
    * @return string
    *   The label.
    */
-  protected function createEntity(string $type, string $label, string $domain): string {
+  protected function createEntity(string $type, string $label, string $domain, int $weight = 0): string {
     match ($type) {
       'node' => $this->drupalCreateNode(['type' => 'article', 'title' => $label]),
-      'term' => $this->createTerm($label),
+      'term' => $this->createTerm($label, $weight),
       'user' => $this->drupalCreateUser([], $label, FALSE, ['mail' => str_replace(' ', '_', $label) . '@' . $domain]),
       default => throw new \InvalidArgumentException(sprintf('Unknown type "%s".', $type)),
     };
@@ -161,11 +164,13 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
    *
    * @param string $name
    *   The term name.
+   * @param int $weight
+   *   The term weight.
    *
    * @return \Drupal\taxonomy\Entity\Term
    *   The created term.
    */
-  protected function createTerm(string $name): Term {
+  protected function createTerm(string $name, int $weight = 0): Term {
     if (!isset($this->vocabulary)) {
       $this->vocabulary = Vocabulary::create(['name' => 'Testmode tags', 'vid' => 'testmode_tags']);
       $this->vocabulary->save();
@@ -174,6 +179,7 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
     $term = Term::create([
       'name' => $name,
       'vid' => $this->vocabulary->id(),
+      'weight' => $weight,
       'langcode' => LanguageInterface::LANGCODE_NOT_SPECIFIED,
     ]);
     $term->save();
