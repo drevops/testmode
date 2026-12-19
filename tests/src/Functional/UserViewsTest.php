@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use Drupal\testmode\Testmode;
 use Drupal\views\Views;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the user views.

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Unit;
 
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Drupal\Tests\UnitTestCase;
 use Drupal\testmode\Testmode;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
  * Class TestmodeTest.

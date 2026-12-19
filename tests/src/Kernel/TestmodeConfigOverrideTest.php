@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests that Testmode respects $config[...] overrides from settings.php.
