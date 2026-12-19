@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\testmode\Kernel;
+
+use Drupal\Core\Routing\RouteObjectInterface;
+use Drupal\taxonomy\Entity\Term;
+use Drupal\taxonomy\Entity\Vocabulary;
+use Drupal\taxonomy\TermInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Component\Routing\Route;
+
+/**
+ * Tests the filtering that testmode_query_alter() adds to the term overview.
+ *
+ * @group Testmode
+ */
+#[Group('Testmode')]
+#[RunTestsInSeparateProcesses]
+class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
+
+  /**
+   * {@inheritdoc}
+   *
+   * @var string[]
+   */
+  protected static $modules = ['system', 'user', 'field', 'filter', 'text', 'taxonomy', 'testmode'];
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+
+    $this->installEntitySchema('user');
+    $this->installEntitySchema('taxonomy_term');
+    $this->installConfig(['filter']);
+
+    Vocabulary::create(['vid' => 'tags', 'name' => 'Tags'])->save();
+
+    foreach (['[TEST] Term 1', '[OTHERTEST] Term 2', 'Term 3', 'Term [TEST] 4'] as $name) {
+      Term::create(['vid' => 'tags', 'name' => $name])->save();
+    }
+  }
+
+  /**
+   * Tests which term trees are filtered.
+   *
+   * @param string $route_name
+   *   The route of the current request.
+   * @param bool $list_term
+   *   Whether the term overview is configured for filtering.
+   * @param bool $mode
+   *   Whether test mode is enabled.
+   * @param string[] $expected
+   *   The expected term names, sorted.
+   */
+  #[DataProvider('dataProviderTermOverview')]
+  public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $expected): void {
+    $this->testmode->setTermPatterns(['[TEST%', '[OTHERTEST%']);
+    $this->testmode->setTermsList($list_term);
+    $this->testmode->toggleTestMode($mode);
+
+    $request = Request::create('/');
+    $request->setSession(new Session(new MockArraySessionStorage()));
+    $request->attributes->set(RouteObjectInterface::ROUTE_NAME, $route_name);
+    $request->attributes->set(RouteObjectInterface::ROUTE_OBJECT, new Route('/'));
+    $this->container->get('request_stack')->push($request);
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $storage->resetCache();
+
+    $names = [];
+    foreach ($storage->loadTree('tags', 0, NULL, TRUE) as $term) {
+      if (!$term instanceof TermInterface) {
+        throw new \UnexpectedValueException('The term tree holds no term entity.');
+      }
+
+      $names[] = (string) $term->label();
+    }
+    sort($names);
+
+    $this->assertSame($expected, $names);
+  }
+
+  /**
+   * Data provider for testTermOverview().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderTermOverview(): array {
+    $all = ['Term 3', 'Term [TEST] 4', '[OTHERTEST] Term 2', '[TEST] Term 1'];
+    $matching = ['[OTHERTEST] Term 2', '[TEST] Term 1'];
+
+    return [
+      'overview, listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, $matching],
+      'overview, listed, no test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, FALSE, $all],
+      'overview, not listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', FALSE, TRUE, $all],
+      'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $all],
+    ];
+  }
+
+}

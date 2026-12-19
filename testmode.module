@@ -12,6 +12,7 @@
 declare(strict_types=1);
 
 use Drupal\Core\Database\Query\AlterableInterface;
+use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Link;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\Url;
@@ -38,78 +39,133 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
   // sufficient.
   $view->element['#cache']['tags'][] = Testmode::CACHE_VIEWS;
 
-  $testmode = Testmode::getInstance();
-  if ($testmode->isTestMode()) {
-    if (in_array($view->id(), $testmode->getNodeViews())) {
-      _testmode_apply_pattern_filter($query, 'entity:node', 'title', 'node_field_data', $testmode->getNodePatterns());
-      return;
+  $filter = _testmode_view_filter((string) $view->id());
+  if ($filter === NULL) {
+    return;
+  }
+
+  if ($query instanceof Sql) {
+    // The built select and the clone that keys the Views results cache carry
+    // these tags, so the condition from testmode_query_testmode_filter_alter()
+    // is part of the results cache key.
+    $query->addTag('testmode_filter');
+    $query->addTag('testmode_filter_' . $filter['type']);
+
+    return;
+  }
+
+  // Resolve which indexed field on this Search API index maps to the
+  // entity's property (e.g. 'content_title' on the 'entity:node' datasource
+  // with property path 'title'). The field ID is user-defined at index
+  // creation time, so the only portable way to find it is to scan the index
+  // field definitions.
+  $field_id = NULL;
+  foreach ($query->getIndex()->getFields() as $id => $field) {
+    if ($field->getDatasourceId() === $filter['datasource_id'] && $field->getPropertyPath() === $filter['property_path']) {
+      $field_id = $id;
+      break;
+    }
+  }
+
+  if ($field_id === NULL) {
+    // The index does not track the entity's filterable property.
+    // Without a field to match against, testmode cannot filter this view.
+    return;
+  }
+
+  $condition_group = $query->createConditionGroup('OR');
+  foreach ($filter['patterns'] as $pattern) {
+    $condition_group->addCondition($field_id, $pattern, '=');
+  }
+
+  // Search API ANDs where group 0 with the view's filter groups, whatever
+  // their operator.
+  $query->addConditionGroup($condition_group);
+}
+
+/**
+ * Implements hook_query_TAG_alter() for the 'testmode_filter' tag.
+ */
+function testmode_query_testmode_filter_alter(AlterableInterface $query): void {
+  if (!$query instanceof SelectInterface) {
+    return;
+  }
+
+  foreach (_testmode_filters() as $type => $filter) {
+    if (!$query->hasTag('testmode_filter_' . $type)) {
+      continue;
     }
 
-    if (in_array($view->id(), $testmode->getTermViews())) {
-      _testmode_apply_pattern_filter($query, 'entity:taxonomy_term', 'name', 'taxonomy_term_field_data', $testmode->getTermPatterns());
-      return;
+    $or = $query->orConditionGroup();
+    foreach ($filter['patterns'] as $pattern) {
+      $or->condition($filter['sql_table'] . '.' . $filter['property_path'], $pattern, 'LIKE');
     }
 
-    if (in_array($view->id(), $testmode->getUserViews())) {
-      _testmode_apply_pattern_filter($query, 'entity:user', 'mail', 'users_field_data', $testmode->getUserPatterns());
-      return;
-    }
+    // A top-level condition is ANDed with the view's filters, whatever the
+    // operator between its filter groups.
+    $query->condition($or);
   }
 }
 
 /**
- * Apply a testmode pattern filter to a Views query.
+ * Gets the pattern filters, keyed by the type of the listed entities.
  *
- * Handles both SQL-backed queries and Search API-backed queries. For SQL
- * queries, filters on the given database column using 'LIKE'. For Search API
- * queries, resolves the indexed field whose property path matches the entity
- * column (e.g. the indexed field with property path 'title' on the node
- * datasource) and adds a condition on that field ID.
- *
- * @param \Drupal\views\Plugin\views\query\QueryPluginBase $query
- *   The views query (Sql or SearchApiQuery).
- * @param string $datasource_id
- *   The Search API entity datasource ID, e.g. 'entity:node'.
- * @param string $property_path
- *   The entity field's property path, e.g. 'title', 'name', 'mail'.
- * @param string $sql_table
- *   The SQL column's table name for SQL-backed views, e.g. 'node_field_data'.
- * @param string[] $patterns
- *   The LIKE patterns configured in testmode.
+ * @return array<string, array{views: string[], datasource_id: string, property_path: string, sql_table: string, patterns: string[]}>
+ *   The view list, the Search API datasource ID, the entity property path, the
+ *   SQL table and the patterns of each type: 'node', 'term' and 'user'.
  */
-function _testmode_apply_pattern_filter(QueryPluginBase $query, string $datasource_id, string $property_path, string $sql_table, array $patterns): void {
-  if ($query instanceof Sql) {
-    $group = (string) $query->setWhereGroup('OR');
-    foreach ($patterns as $pattern) {
-      $query->addWhere($group, $sql_table . '.' . $property_path, $pattern, 'LIKE');
-    }
-    return;
+function _testmode_filters(): array {
+  $testmode = Testmode::getInstance();
+
+  return [
+    'node' => [
+      'views' => $testmode->getNodeViews(),
+      'datasource_id' => 'entity:node',
+      'property_path' => 'title',
+      'sql_table' => 'node_field_data',
+      'patterns' => $testmode->getNodePatterns(),
+    ],
+    'term' => [
+      'views' => $testmode->getTermViews(),
+      'datasource_id' => 'entity:taxonomy_term',
+      'property_path' => 'name',
+      'sql_table' => 'taxonomy_term_field_data',
+      'patterns' => $testmode->getTermPatterns(),
+    ],
+    'user' => [
+      'views' => $testmode->getUserViews(),
+      'datasource_id' => 'entity:user',
+      'property_path' => 'mail',
+      'sql_table' => 'users_field_data',
+      'patterns' => $testmode->getUserPatterns(),
+    ],
+  ];
+}
+
+/**
+ * Gets the pattern filter for a view in test mode.
+ *
+ * @param string $view_id
+ *   The machine name of the view.
+ *
+ * @return array{type: string, views: string[], datasource_id: string, property_path: string, sql_table: string, patterns: string[]}|null
+ *   The filter of the first list that holds the view, with its type. NULL when
+ *   test mode is off, no list holds the view or the list has no patterns.
+ */
+function _testmode_view_filter(string $view_id): ?array {
+  if (!Testmode::getInstance()->isTestMode()) {
+    return NULL;
   }
 
-  if ($query instanceof SearchApiQuery) {
-    // Resolve which indexed field on this Search API index maps to the
-    // entity's property (e.g. 'content_title' on the 'entity:node' datasource
-    // with property path 'title'). The field ID is user-defined at index
-    // creation time, so the only portable way to find it is to scan the index
-    // field definitions.
-    $field_id = NULL;
-    foreach ($query->getIndex()->getFields() as $id => $field) {
-      if ($field->getDatasourceId() === $datasource_id && $field->getPropertyPath() === $property_path) {
-        $field_id = $id;
-        break;
-      }
+  foreach (_testmode_filters() as $type => $filter) {
+    if (!in_array($view_id, $filter['views'], TRUE)) {
+      continue;
     }
-    if ($field_id === NULL) {
-      // The index does not track the entity's filterable property.
-      // Without a field to match against, testmode cannot filter this view.
-      return;
-    }
-    $group = (int) $query->setWhereGroup('OR');
-    foreach ($patterns as $pattern) {
-      $query->addWhere($group, $field_id, $pattern, '=');
-    }
-    return;
+
+    return $filter['patterns'] === [] ? NULL : ['type' => $type] + $filter;
   }
+
+  return NULL;
 }
 
 /**
