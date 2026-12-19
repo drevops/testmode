@@ -27,14 +27,9 @@ class TestmodeTest extends UnitTestCase {
    * Test for matchLike().
    */
   #[DataProvider('dataProviderMatchLike')]
-  public function testMatchLike(string $pattern, string $subject, bool $is_match): void {
+  public function testMatchLike(string $pattern, string $subject, bool $expected): void {
     $actual = Testmode::matchLike($pattern, $subject);
-    if ($is_match) {
-      $this->assertTrue($actual, 'Expected match found');
-    }
-    else {
-      $this->assertFalse($actual, 'Expected not match found');
-    }
+    $this->assertSame($expected, $actual);
   }
 
   /**
@@ -108,7 +103,7 @@ class TestmodeTest extends UnitTestCase {
   #[DataProvider('dataProviderMultilineToArray')]
   public function testMultilineToArray(string|array $string, array $expected): void {
     $actual = Testmode::multilineToArray($string);
-    $this->assertEquals($expected, $actual);
+    $this->assertSame($expected, $actual);
   }
 
   /**
@@ -159,7 +154,7 @@ class TestmodeTest extends UnitTestCase {
   #[DataProvider('dataProviderArrayToMultiline')]
   public function testArrayToMultiline(array|string $array, string $expected): void {
     $actual = Testmode::arrayToMultiline($array);
-    $this->assertEquals($expected, $actual);
+    $this->assertSame($expected, $actual);
   }
 
   /**
