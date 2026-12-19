@@ -153,28 +153,28 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
-   * Test for Testmode::arrayToTextarea().
+   * Test for Testmode::arrayToMultiline().
    *
    * @param array<string>|string $array
    *   Array test.
    * @param string $expected
    *   String expected.
    *
-   * @dataProvider dataProviderArrayToTextarea
+   * @dataProvider dataProviderArrayToMultiline
    */
-  #[DataProvider('dataProviderArrayToTextarea')]
-  public function testArrayToTextarea(array|string $array, string $expected): void {
+  #[DataProvider('dataProviderArrayToMultiline')]
+  public function testArrayToMultiline(array|string $array, string $expected): void {
     $actual = Testmode::arrayToMultiline($array);
     $this->assertEquals($expected, $actual);
   }
 
   /**
-   * Data provider for arrayToTextarea().
+   * Data provider for testArrayToMultiline().
    *
    * @return array<array<mixed>>
    *   Provider test data.
    */
-  public static function dataProviderArrayToTextarea(): array {
+  public static function dataProviderArrayToMultiline(): array {
     return [
       [[], ''],
       [[''], ''],
