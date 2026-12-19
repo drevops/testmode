@@ -60,12 +60,14 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
    *   Whether the term overview is configured for filtering.
    * @param bool $mode
    *   Whether test mode is enabled.
+   * @param string[] $patterns
+   *   The term patterns to configure.
    * @param string[] $expected
    *   The expected term names, sorted.
    */
   #[DataProvider('dataProviderTermOverview')]
-  public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $expected): void {
-    $this->testmode->setTermPatterns(['[TEST%', '[OTHERTEST%']);
+  public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $patterns, array $expected): void {
+    $this->testmode->setTermPatterns($patterns);
     $this->testmode->setTermsList($list_term);
     $this->testmode->toggleTestMode($mode);
 
@@ -100,12 +102,14 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
   public static function dataProviderTermOverview(): array {
     $all = ['Term 3', 'Term [TEST] 4', '[OTHERTEST] Term 2', '[TEST] Term 1'];
     $matching = ['[OTHERTEST] Term 2', '[TEST] Term 1'];
+    $patterns = ['[TEST%', '[OTHERTEST%'];
 
     return [
-      'overview, listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, $matching],
-      'overview, listed, no test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, FALSE, $all],
-      'overview, not listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', FALSE, TRUE, $all],
-      'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $all],
+      'overview, listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, $patterns, $matching],
+      'overview, listed, no test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, FALSE, $patterns, $all],
+      'overview, not listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', FALSE, TRUE, $patterns, $all],
+      'overview, listed, test mode, no patterns' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, [], $all],
+      'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $patterns, $all],
     ];
   }
 

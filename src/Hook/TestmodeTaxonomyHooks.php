@@ -39,10 +39,16 @@ class TestmodeTaxonomyHooks {
       return;
     }
 
+    // An empty condition group compiles to invalid SQL.
+    $patterns = $this->testmode->getTermPatterns();
+    if ($patterns === []) {
+      return;
+    }
+
     $query->join('taxonomy_term_field_data', 'ttfd', 'ttfd.tid = t.tid');
 
     $or = $query->orConditionGroup();
-    foreach ($this->testmode->getTermPatterns() as $pattern) {
+    foreach ($patterns as $pattern) {
       $or->condition('ttfd.name', $pattern, 'LIKE');
     }
 
