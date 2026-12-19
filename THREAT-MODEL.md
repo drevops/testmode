@@ -2,12 +2,12 @@
 <!-- threat-model-format: 1 -->
 
 ## System
-Testmode is a contributed Drupal module (`drupal/testmode`) for Drupal 10, 11 and 12 on PHP 8.3+. While a state flag says that tests are running, it narrows configured Views listings and the core taxonomy term overview page. They show only items whose title, name or mail matches configured MySQL `LIKE` patterns. It filters node, term and user views backed by SQL or Search API.
+Testmode is a contributed Drupal module (`drupal/testmode`) for Drupal 11.4+ and 12 on PHP 8.3+. While a state flag says that tests are running, it narrows configured Views listings and the core taxonomy term overview page. They show only items whose title, name or mail matches configured MySQL `LIKE` patterns. It filters node, term and user views backed by SQL or Search API.
 Sites install it as a development dependency (`composer require --dev drupal/testmode`), and the README says it isn't expected in production. It runs on development, CI and staging sites where Behat tests run (assumed). Such a site can be reachable from the internet (assumed). Each Drupal site is single-tenant.
 The Behat context that toggles test mode lives outside this repository, in `drevops/behat-steps` (assumed).
 Maintainers release by pushing a version tag on GitHub. `deploy.yml` pushes branches and version tags to the `DEPLOY_REMOTE` repository, which is the Drupal.org project repository (assumed). Drupal.org packages releases from that repository.
 `tests/`, `scripts/`, `.github/`, `.ahoy.yml`, `renovate.json`, `THREAT-MODEL.md` and the tooling configuration don't ship: `.gitattributes` marks them `export-ignore`, and Drupal.org packaging honors it (assumed).
-The build, lint, test and deploy commands come from the `drevops/eddy-tooling` package, pinned to `~1.4.0` by `scripts/.eddy-tooling-version`. So does the lint and test configuration (`phpcs.xml`, `phpstan.neon`, `rector.php`, `phpunit.xml`, `phpunit.d10.xml`, `.twig-cs-fixer.php`), and the repository ejects none of it. The tooling's `phpstan.neon` includes `phpstan-baseline.neon` from the project root, which Drupal.org GitLab CI also reads. The repository has no baseline, so `eddy-assemble` creates an empty one.
+The build, lint, test and deploy commands come from the `drevops/eddy-tooling` package, pinned to `~1.5.1` by `scripts/.eddy-tooling-version`. So does the lint and test configuration (`phpcs.xml`, `phpstan.neon`, `rector.php`, `phpunit.xml`, `.twig-cs-fixer.php`), and the repository ejects none of it. The tooling's `phpstan.neon` includes `phpstan-baseline.neon` from the project root, which Drupal.org GitLab CI also reads. The repository has no baseline, so `eddy-assemble` creates an empty one.
 
 ## Principals
 - P1 Site visitor: an anonymous or authenticated user without administrative permissions. Controls: the pages and views they request, exposed filter values and the titles, names and mail addresses of the content or accounts they may create, such as a registration mail. Trusted for: nothing.
@@ -51,7 +51,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - invariants:
   - I1 No query changes unless `Testmode::isTestMode()` returns TRUE, and that method reads only the state key `testmode.enabled`. Enforced: `testmode.module` `testmode_views_query_alter`, `testmode_query_alter`; `src/Testmode.php` `Testmode::isTestMode`.
   - I2 Patterns reach the database only as the value argument of `addWhere(..., 'LIKE')` or `condition(..., 'LIKE')`. Table and column names are literals in the module. Enforced: `testmode.module` `_testmode_apply_pattern_filter`, `testmode_query_alter`.
-  - I3 The module only adds conditions to the query, in a new `OR` group, and removes no condition, tag or access check. Enforced: `testmode.module` `_testmode_apply_pattern_filter`, `testmode_query_alter`.
+  - I3 The module only adds conditions to the query and removes no condition, tag or access check. A view's patterns form 1 `OR` condition group in where group 0, which Views and Search API `AND` with the view's filter groups. Enforced: `testmode.module` `_testmode_apply_pattern_filter`, `testmode_query_alter`.
   - I4 Every SQL or Search API view render array carries the `testmode:views` cache tag, and every mode change made through `Testmode::enableTestMode` or `Testmode::disableTestMode` invalidates that tag. A direct write to `testmode.enabled`, such as Drush `state:set`, does not invalidate it, so a listing cached in the previous mode can still render. Enforced: `testmode.module` `testmode_views_query_alter`; `src/Testmode.php` `Testmode::enableTestMode`, `Testmode::disableTestMode`, `Testmode::invalidateCahes`.
   - I5 The term overview filter applies only to queries tagged `taxonomy_term_access` on the route `entity.taxonomy_vocabulary.overview_form`, and only when `list_term` is set. Enforced: `testmode.module` `testmode_query_alter`.
   - I6 A Search API view whose index has no field for the entity property stays unfiltered. Enforced: `testmode.module` `_testmode_apply_pattern_filter`.
@@ -87,7 +87,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - invariants:
   - I16 Every workflow sets `permissions: {}` at the top, and each job grants only the permissions it names. Enforced: `.github/workflows/*.yml` top-level and job `permissions`.
   - I17 `Test` runs on `pull_request` with `contents: read`, and every checkout sets `persist-credentials: false`. Enforced: `.github/workflows/test.yml` `on`, `jobs.*.permissions`, `actions/checkout` `with`.
-  - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`.
+  - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age. A maintainer merges each Renovate pull request, because `automerge` is off. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`, `automerge`.
   - I19 `Assign author` runs only for pull requests from this repository. Enforced: `.github/workflows/assign-author.yml` `jobs.assign-author.if`.
   - I20 `Test` checks the SQLite source against a SHA-256 before it builds it. Enforced: `.github/workflows/test.yml` step `Upgrade sqlite3`.
 - sinks: the runner shell, `GITHUB_TOKEN` (`contents: write` in `draft-release-notes.yml`), `CODECOV_TOKEN`, uploaded artifacts.
@@ -97,7 +97,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - reached by: P2, P4, P7
 - input: the constraint in `scripts/.eddy-tooling-version`; patches for `drevops/eddy-tooling` in `composer.dev.json` `extra.patches`, a file the repository doesn't have; the releases of `drevops/eddy-tooling`; root files that replace the tooling's configuration.
 - invariants:
-  - I21 `scripts/eddy-tooling` installs `drevops/eddy-tooling` with the constraint in `scripts/.eddy-tooling-version`. The committed file holds `~1.4.0`, so CI and the deploy job install only 1.4.x releases. Enforced: `scripts/eddy-tooling` `manifest`; `scripts/.eddy-tooling-version`.
+  - I21 `scripts/eddy-tooling` installs `drevops/eddy-tooling` with the constraint in `scripts/.eddy-tooling-version`. The committed file holds `~1.5.1`, so CI and the deploy job install only 1.5.x releases. Enforced: `scripts/eddy-tooling` `manifest`; `scripts/.eddy-tooling-version`.
   - I22 `scripts/eddy-tooling` installs the newest stable release (`*`) only when `scripts/.eddy-tooling-version` is missing or empty, and then writes `~X.Y.Z` of that release to the file. Enforced: `scripts/eddy-tooling` `manifest`, `pin`.
   - I23 A change to the constraint, the declared patches or the SHA-256 of a local patch file triggers a reinstall. Enforced: `scripts/eddy-tooling` `is_current`, `patch_checksums`.
   - I24 The lint and test configuration comes from the installed `drevops/eddy-tooling` release, and the repository commits no file that replaces it. A root `phpstan-baseline.neon` would add PHPStan ignores to both the build and Drupal.org GitLab CI. Enforced: `vendor/bin/eddy-assemble` from the tooling package, outside the repository.
@@ -110,7 +110,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - input: a `Test` run started by a push to `2.x` or a tag; the tag name; the repository secrets and variables `DEPLOY_SSH_KEY`, `DEPLOY_REMOTE`, `DEPLOY_PROCEED`, `DEPLOY_BRANCH` and `DEPLOY_SSH_KNOWN_HOSTS`.
 - invariants:
   - I26 The deploy job runs only when `Test` concluded `success` for a `push` event from this repository. Enforced: `.github/workflows/deploy.yml` `jobs.deploy.if`.
-  - I27 A version tag deploys through the `release` environment, which has required reviewers (assumed). The default branch and `.x` branches deploy without review, and `Test` starts on pushes to `2.x` and tags only. Enforced: `.github/workflows/deploy.yml` `jobs.deploy.environment`; `.github/workflows/test.yml` `on.push`.
+  - I27 A version tag deploys through the `release` environment, which has required reviewers (assumed). The default branch and `.x` branches deploy without review, and `Test` starts on pushes to `[0-9]+.x` branches and tags only. Enforced: `.github/workflows/deploy.yml` `jobs.deploy.environment`; `.github/workflows/test.yml` `on.push`.
   - I28 A tag deploys only when it matches `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`, points at the tested commit and is an ancestor of the default branch. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote`.
   - I29 A branch deploys only while the tested commit is still the branch tip, and runs of a branch deploy 1 at a time. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote` and `concurrency`.
   - I30 The job has only `contents: read`, and the checkout keeps no credentials. The push uses pinned host keys with strict host key checking. Enforced: `.github/workflows/deploy.yml` `permissions`, `persist-credentials: false`; `src/eddy-deploy` in the tooling package, outside the repository.
