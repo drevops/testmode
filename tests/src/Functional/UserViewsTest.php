@@ -21,7 +21,7 @@ class UserViewsTest extends TestmodeFunctionalTestBase {
   /**
    * Modules to enable.
    *
-   * @var array<string>
+   * @var string[]
    */
   protected static $modules = ['user', 'views', 'dynamic_page_cache'];
 

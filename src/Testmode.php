@@ -353,7 +353,7 @@ class Testmode {
   /**
    * Helper to convert multi-line strings into an array.
    *
-   * @param string|array $string
+   * @param string[]|string $string
    *   String value to convert.
    *
    * @return string[]
