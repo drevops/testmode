@@ -66,6 +66,10 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
  * column (e.g. the indexed field with property path 'title' on the node
  * datasource) and adds a condition on that field ID.
  *
+ * The patterns form 1 OR condition group in where group 0. Views and Search
+ * API AND group 0 with the view's filter groups whatever their operator, so
+ * the patterns only narrow the listing. An empty pattern list adds nothing.
+ *
  * @param \Drupal\views\Plugin\views\query\QueryPluginBase $query
  *   The views query (Sql or SearchApiQuery).
  * @param string $datasource_id
@@ -78,11 +82,18 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
  *   The LIKE patterns configured in testmode.
  */
 function _testmode_apply_pattern_filter(QueryPluginBase $query, string $datasource_id, string $property_path, string $sql_table, array $patterns): void {
+  if ($patterns === []) {
+    return;
+  }
+
   if ($query instanceof Sql) {
-    $group = (string) $query->setWhereGroup('OR');
+    $condition = $query->getConnection()->condition('OR');
     foreach ($patterns as $pattern) {
-      $query->addWhere($group, $sql_table . '.' . $property_path, $pattern, 'LIKE');
+      $condition->condition($sql_table . '.' . $property_path, $pattern, 'LIKE');
     }
+
+    $query->addWhere(0, $condition);
+
     return;
   }
 
@@ -104,10 +115,13 @@ function _testmode_apply_pattern_filter(QueryPluginBase $query, string $datasour
       // Without a field to match against, testmode cannot filter this view.
       return;
     }
-    $group = (int) $query->setWhereGroup('OR');
+    $condition_group = $query->createConditionGroup('OR');
     foreach ($patterns as $pattern) {
-      $query->addWhere($group, $field_id, $pattern, '=');
+      $condition_group->addCondition($field_id, $pattern, '=');
     }
+
+    $query->addConditionGroup($condition_group);
+
     return;
   }
 }
