@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Config\FileStorage;
+use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
@@ -191,6 +192,33 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that cached view results follow the test mode.
+   */
+  public function testResultsCacheFollowsTestMode(): void {
+    $this->importFixtureView('test_testmode_node');
+
+    $view = View::load('test_testmode_node');
+    $this->assertInstanceOf(View::class, $view);
+    $display = &$view->getDisplay('default');
+    $display['display_options']['cache'] = ['type' => 'tag', 'options' => []];
+    $view->save();
+
+    Node::create(['type' => 'article', 'title' => '[TEST] Article'])->save();
+    Node::create(['type' => 'article', 'title' => 'Article'])->save();
+
+    $this->testmode->setNodeViews(['test_testmode_node']);
+    $this->testmode->setNodePatterns(['[TEST%']);
+
+    $this->assertSame(['Article', '[TEST] Article'], $this->executeView('test_testmode_node', 'node'), 'The view lists every item before test mode is enabled.');
+
+    $this->testmode->enableTestMode();
+    $this->assertSame(['[TEST] Article'], $this->executeView('test_testmode_node', 'node'), 'Results cached without test mode are not served in test mode.');
+
+    $this->testmode->disableTestMode();
+    $this->assertSame(['Article', '[TEST] Article'], $this->executeView('test_testmode_node', 'node'), 'Results cached in test mode are not served after it is disabled.');
+  }
+
+  /**
    * Tests that an empty pattern list leaves a listed view unfiltered.
    */
   public function testEmptyPatternsLeaveViewUnfiltered(): void {
@@ -221,20 +249,13 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that a select tagged 'views' with no view metadata is left as it is.
+   * Tests that a tagged query that is not a select is left as it is.
    */
-  public function testSelectWithoutViewIgnored(): void {
-    $this->testmode->setNodeViews(['test_testmode_node']);
-    $this->testmode->setNodePatterns(['[TEST%']);
-    $this->testmode->enableTestMode();
+  public function testFilterTagOnOtherQueryIgnored(): void {
+    $query = $this->createMock(AlterableInterface::class);
+    $query->expects($this->never())->method('hasTag');
 
-    $query = $this->container->get('database')->select('node_field_data', 'node_field_data');
-    $query->fields('node_field_data', ['nid']);
-    $query->addTag('views');
-
-    testmode_query_views_alter($query);
-
-    $this->assertSame(['#conjunction' => 'AND'], $query->conditions());
+    testmode_query_testmode_filter_alter($query);
   }
 
   /**

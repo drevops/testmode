@@ -39,18 +39,20 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
   // sufficient.
   $view->element['#cache']['tags'][] = Testmode::CACHE_VIEWS;
 
-  // SQL views are filtered on the built select in
-  // testmode_query_views_alter().
-  if (!$query instanceof SearchApiQuery) {
-    return;
-  }
-
   $filter = _testmode_view_filter((string) $view->id());
   if ($filter === NULL) {
     return;
   }
 
-  [$datasource_id, $property_path, , $patterns] = $filter;
+  if ($query instanceof Sql) {
+    // The built select and the clone that keys the Views results cache carry
+    // these tags, so the condition from testmode_query_testmode_filter_alter()
+    // is part of the results cache key.
+    $query->addTag('testmode_filter');
+    $query->addTag('testmode_filter_' . $filter['type']);
+
+    return;
+  }
 
   // Resolve which indexed field on this Search API index maps to the
   // entity's property (e.g. 'content_title' on the 'entity:node' datasource
@@ -59,7 +61,7 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
   // field definitions.
   $field_id = NULL;
   foreach ($query->getIndex()->getFields() as $id => $field) {
-    if ($field->getDatasourceId() === $datasource_id && $field->getPropertyPath() === $property_path) {
+    if ($field->getDatasourceId() === $filter['datasource_id'] && $field->getPropertyPath() === $filter['property_path']) {
       $field_id = $id;
       break;
     }
@@ -72,7 +74,7 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
   }
 
   $condition_group = $query->createConditionGroup('OR');
-  foreach ($patterns as $pattern) {
+  foreach ($filter['patterns'] as $pattern) {
     $condition_group->addCondition($field_id, $pattern, '=');
   }
 
@@ -82,29 +84,62 @@ function testmode_views_query_alter(ViewExecutable $view, QueryPluginBase $query
 }
 
 /**
- * Implements hook_query_TAG_alter() for the 'views' tag.
+ * Implements hook_query_TAG_alter() for the 'testmode_filter' tag.
  */
-function testmode_query_views_alter(AlterableInterface $query): void {
-  $view = $query->getMetaData('view');
-  if (!$query instanceof SelectInterface || !$view instanceof ViewExecutable) {
+function testmode_query_testmode_filter_alter(AlterableInterface $query): void {
+  if (!$query instanceof SelectInterface) {
     return;
   }
 
-  $filter = _testmode_view_filter((string) $view->id());
-  if ($filter === NULL) {
-    return;
+  foreach (_testmode_filters() as $type => $filter) {
+    if (!$query->hasTag('testmode_filter_' . $type)) {
+      continue;
+    }
+
+    $or = $query->orConditionGroup();
+    foreach ($filter['patterns'] as $pattern) {
+      $or->condition($filter['sql_table'] . '.' . $filter['property_path'], $pattern, 'LIKE');
+    }
+
+    // A top-level condition is ANDed with the view's filters, whatever the
+    // operator between its filter groups.
+    $query->condition($or);
   }
+}
 
-  [, $property_path, $sql_table, $patterns] = $filter;
+/**
+ * Gets the pattern filters, keyed by the type of the listed entities.
+ *
+ * @return array<string, array{views: string[], datasource_id: string, property_path: string, sql_table: string, patterns: string[]}>
+ *   The view list, the Search API datasource ID, the entity property path, the
+ *   SQL table and the patterns of each type: 'node', 'term' and 'user'.
+ */
+function _testmode_filters(): array {
+  $testmode = Testmode::getInstance();
 
-  $or = $query->orConditionGroup();
-  foreach ($patterns as $pattern) {
-    $or->condition($sql_table . '.' . $property_path, $pattern, 'LIKE');
-  }
-
-  // A top-level condition is ANDed with the view's filters, whatever the
-  // operator between its filter groups.
-  $query->condition($or);
+  return [
+    'node' => [
+      'views' => $testmode->getNodeViews(),
+      'datasource_id' => 'entity:node',
+      'property_path' => 'title',
+      'sql_table' => 'node_field_data',
+      'patterns' => $testmode->getNodePatterns(),
+    ],
+    'term' => [
+      'views' => $testmode->getTermViews(),
+      'datasource_id' => 'entity:taxonomy_term',
+      'property_path' => 'name',
+      'sql_table' => 'taxonomy_term_field_data',
+      'patterns' => $testmode->getTermPatterns(),
+    ],
+    'user' => [
+      'views' => $testmode->getUserViews(),
+      'datasource_id' => 'entity:user',
+      'property_path' => 'mail',
+      'sql_table' => 'users_field_data',
+      'patterns' => $testmode->getUserPatterns(),
+    ],
+  ];
 }
 
 /**
@@ -113,29 +148,21 @@ function testmode_query_views_alter(AlterableInterface $query): void {
  * @param string $view_id
  *   The machine name of the view.
  *
- * @return array{0: string, 1: string, 2: string, 3: non-empty-array<string>}|null
- *   The Search API datasource ID, the entity property path, the SQL table and
- *   the patterns. NULL when test mode is off, the view is not listed or the
- *   list has no patterns.
+ * @return array{type: string, views: string[], datasource_id: string, property_path: string, sql_table: string, patterns: string[]}|null
+ *   The filter of the first list that holds the view, with its type. NULL when
+ *   test mode is off, no list holds the view or the list has no patterns.
  */
 function _testmode_view_filter(string $view_id): ?array {
-  $testmode = Testmode::getInstance();
-  if (!$testmode->isTestMode()) {
+  if (!Testmode::getInstance()->isTestMode()) {
     return NULL;
   }
 
-  $filters = [
-    [$testmode->getNodeViews(), 'entity:node', 'title', 'node_field_data', $testmode->getNodePatterns()],
-    [$testmode->getTermViews(), 'entity:taxonomy_term', 'name', 'taxonomy_term_field_data', $testmode->getTermPatterns()],
-    [$testmode->getUserViews(), 'entity:user', 'mail', 'users_field_data', $testmode->getUserPatterns()],
-  ];
-
-  foreach ($filters as [$views, $datasource_id, $property_path, $sql_table, $patterns]) {
-    if (!in_array($view_id, $views, TRUE)) {
+  foreach (_testmode_filters() as $type => $filter) {
+    if (!in_array($view_id, $filter['views'], TRUE)) {
       continue;
     }
 
-    return $patterns === [] ? NULL : [$datasource_id, $property_path, $sql_table, $patterns];
+    return $filter['patterns'] === [] ? NULL : ['type' => $type] + $filter;
   }
 
   return NULL;
