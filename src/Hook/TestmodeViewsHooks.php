@@ -8,6 +8,7 @@ use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\search_api\Plugin\views\query\SearchApiQuery;
+use Drupal\testmode\PatternFilter;
 use Drupal\testmode\Testmode;
 use Drupal\views\Plugin\views\query\QueryPluginBase;
 use Drupal\views\Plugin\views\query\Sql;
@@ -19,7 +20,7 @@ use Drupal\views\ViewExecutable;
 class TestmodeViewsHooks {
 
   public function __construct(
-    protected Testmode $testmode,
+    protected PatternFilter $patternFilter,
   ) {
   }
 
@@ -32,13 +33,13 @@ class TestmodeViewsHooks {
       return;
     }
 
-    // Tag every view, so enabling test mode invalidates views that are already
+    // Tag every view, so toggling test mode invalidates views that are already
     // cached. The module is not for production, so 1 tag shared by all views
     // is sufficient, although it resets views caches more often.
     $view->element['#cache']['tags'][] = Testmode::CACHE_VIEWS;
 
-    $filter = $this->viewFilter((string) $view->id());
-    if ($filter === NULL) {
+    $type = $this->patternFilter->viewType((string) $view->id());
+    if ($type === NULL) {
       return;
     }
 
@@ -47,34 +48,28 @@ class TestmodeViewsHooks {
       // have these tags. The condition from queryTestmodeFilterAlter() is
       // therefore part of the results cache key.
       $query->addTag('testmode_filter');
-      $query->addTag('testmode_filter_' . $filter['type']);
+      $query->addTag('testmode_filter_' . $type);
 
       return;
     }
 
-    // Field IDs are user-defined at index creation, so scanning the index
-    // fields is the only portable way to find the property's field.
-    $field_id = NULL;
-    foreach ($query->getIndex()->getFields() as $id => $field) {
-      if ($field->getDatasourceId() === $filter['datasource_id'] && $field->getPropertyPath() === $filter['property_path']) {
-        $field_id = $id;
-        break;
-      }
-    }
-
-    if ($field_id === NULL) {
-      // The index has no field for the property, so the view stays unfiltered.
+    if (!$query->getIndex()->isValidDatasource(PatternFilter::TYPES[$type]['datasource_id'])) {
       return;
     }
 
-    $condition_group = $query->createConditionGroup('OR');
-    foreach ($filter['patterns'] as $pattern) {
-      $condition_group->addCondition($field_id, $pattern, '=');
+    // Search API has no LIKE operator, so the patterns select the matching
+    // items in SQL first.
+    $item_ids = $this->patternFilter->searchApiItemIds($type);
+
+    if ($item_ids === []) {
+      $query->abort();
+
+      return;
     }
 
     // Search API ANDs where group 0 with the view's filter groups, whatever
     // their operator.
-    $query->addConditionGroup($condition_group);
+    $query->addCondition('search_api_id', $item_ids, 'IN', 0);
   }
 
   /**
@@ -86,80 +81,11 @@ class TestmodeViewsHooks {
       return;
     }
 
-    foreach ($this->filters() as $type => $filter) {
-      if (!$query->hasTag('testmode_filter_' . $type)) {
-        continue;
+    foreach (array_keys(PatternFilter::TYPES) as $type) {
+      if ($query->hasTag('testmode_filter_' . $type)) {
+        $this->patternFilter->addCondition($query, $type);
       }
-
-      $or = $query->orConditionGroup();
-      foreach ($filter['patterns'] as $pattern) {
-        $or->condition($filter['sql_table'] . '.' . $filter['property_path'], $pattern, 'LIKE');
-      }
-
-      // A top-level condition is ANDed with the view's filters, whatever the
-      // operator between its filter groups.
-      $query->condition($or);
     }
-  }
-
-  /**
-   * Gets the pattern filters, keyed by the type of the listed entities.
-   *
-   * @return array<string, array{views: string[], datasource_id: string, property_path: string, sql_table: string, patterns: string[]}>
-   *   The view list, the Search API datasource ID, the entity property path,
-   *   the SQL table and the patterns of each type: 'node', 'term' and 'user'.
-   */
-  protected function filters(): array {
-    return [
-      'node' => [
-        'views' => $this->testmode->getNodeViews(),
-        'datasource_id' => 'entity:node',
-        'property_path' => 'title',
-        'sql_table' => 'node_field_data',
-        'patterns' => $this->testmode->getNodePatterns(),
-      ],
-      'term' => [
-        'views' => $this->testmode->getTermViews(),
-        'datasource_id' => 'entity:taxonomy_term',
-        'property_path' => 'name',
-        'sql_table' => 'taxonomy_term_field_data',
-        'patterns' => $this->testmode->getTermPatterns(),
-      ],
-      'user' => [
-        'views' => $this->testmode->getUserViews(),
-        'datasource_id' => 'entity:user',
-        'property_path' => 'mail',
-        'sql_table' => 'users_field_data',
-        'patterns' => $this->testmode->getUserPatterns(),
-      ],
-    ];
-  }
-
-  /**
-   * Gets the pattern filter for a view in test mode.
-   *
-   * @param string $view_id
-   *   The machine name of the view.
-   *
-   * @return array{type: string, views: string[], datasource_id: string, property_path: string, sql_table: string, patterns: string[]}|null
-   *   The filter of the first list that holds the view, with its type. NULL
-   *   when test mode is off, no list holds the view or the list has no
-   *   patterns.
-   */
-  protected function viewFilter(string $view_id): ?array {
-    if (!$this->testmode->isTestMode()) {
-      return NULL;
-    }
-
-    foreach ($this->filters() as $type => $filter) {
-      if (!in_array($view_id, $filter['views'], TRUE)) {
-        continue;
-      }
-
-      return $filter['patterns'] === [] ? NULL : ['type' => $type] + $filter;
-    }
-
-    return NULL;
   }
 
 }

@@ -6,3 +6,4 @@ services:
     autowire: true
 
   Drupal\testmode\Testmode: ~
+  Drupal\testmode\PatternFilter: ~

@@ -33,7 +33,7 @@
 
 - **Filtered views** - Views you list show only content whose node title, term name or user email matches your patterns.
 - **MySQL `LIKE` patterns** - Patterns such as `[TEST%` match the naming convention your tests already use.
-- **Search API views** - Views on a Search API index get filtered by the indexed field that holds the title, name or email.
+- **Search API views** - Views on a Search API index show only the nodes, terms or users whose title, name or email matches your patterns.
 - **Terms overview filtering** - The core taxonomy terms overview page, which doesn't use Views, gets filtered too.
 - **Stray test mode warning** - Administrators see a warning on every page while test mode stays on.
 
@@ -54,7 +54,7 @@ drush pm:install testmode
 
 The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
 
-A view on a Search API index gets filtered only when the index has a field for the node title, term name or user email. Without that field, the view stays unfiltered.
+A view on a Search API index gets filtered only when the index holds the entity type of its list: nodes, terms or users. Otherwise the view stays unfiltered. The patterns match the database values, so the index needs no field for the title, name or email.
 
 ### Use case
 
@@ -79,7 +79,7 @@ None.
 ## Recommended modules
 
 - [Behat Steps](https://github.com/drevops/behat-steps) - Its `@testmode` tag turns test mode on for a Behat scenario and off after it finishes.
-- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index by the indexed field that holds the node title, term name or user email.
+- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index to the items of the nodes, terms or users that match the patterns.
 
 ## Similar projects
 
