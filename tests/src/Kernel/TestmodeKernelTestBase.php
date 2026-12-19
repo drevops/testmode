@@ -48,4 +48,25 @@ abstract class TestmodeKernelTestBase extends KernelTestBase {
     $this->testmode = Testmode::getInstance();
   }
 
+  /**
+   * Gets a service registered under its class name.
+   *
+   * @param class-string<T> $class
+   *   The class of the service.
+   *
+   * @return T
+   *   The service.
+   *
+   * @template T of object
+   */
+  protected function service(string $class): object {
+    $service = $this->container->get($class);
+
+    if (!$service instanceof $class) {
+      throw new \UnexpectedValueException(sprintf('The service "%s" is not an instance of its class.', $class));
+    }
+
+    return $service;
+  }
+
 }

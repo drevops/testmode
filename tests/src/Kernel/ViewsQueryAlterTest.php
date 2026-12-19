@@ -17,6 +17,7 @@ use Drupal\search_api\Query\ConditionGroupInterface;
 use Drupal\search_api\Query\ConditionInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
+use Drupal\testmode\Hook\TestmodeViewsHooks;
 use Drupal\testmode\Testmode;
 use Drupal\user\Entity\User;
 use Drupal\views\Entity\View;
@@ -29,7 +30,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests the filtering that testmode_views_query_alter() adds to views.
+ * Tests the filtering that TestmodeViewsHooks adds to views.
  *
  * @group Testmode
  */
@@ -255,7 +256,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $query = $this->createMock(AlterableInterface::class);
     $query->expects($this->never())->method('hasTag');
 
-    testmode_query_testmode_filter_alter($query);
+    $this->service(TestmodeViewsHooks::class)->queryTestmodeFilterAlter($query);
   }
 
   /**
@@ -271,7 +272,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
 
     $query = $this->createMock(QueryPluginBase::class);
 
-    testmode_views_query_alter($view, $query);
+    $this->service(TestmodeViewsHooks::class)->viewsQueryAlter($view, $query);
 
     $this->assertArrayNotHasKey('#cache', $view->element);
   }
@@ -327,7 +328,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $view->method('id')->willReturn('search_view');
     $view->element = [];
 
-    testmode_views_query_alter($view, $query);
+    $this->service(TestmodeViewsHooks::class)->viewsQueryAlter($view, $query);
 
     $this->assertContains(Testmode::CACHE_VIEWS, $view->element['#cache']['tags']);
 

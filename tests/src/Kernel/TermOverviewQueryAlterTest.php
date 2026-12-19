@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\taxonomy\TermInterface;
+use Drupal\testmode\Hook\TestmodeTaxonomyHooks;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -17,7 +19,7 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Routing\Route;
 
 /**
- * Tests the filtering that testmode_query_alter() adds to the term overview.
+ * Tests the filtering that TestmodeTaxonomyHooks adds to the term overview.
  *
  * @group Testmode
  */
@@ -105,6 +107,16 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
       'overview, not listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', FALSE, TRUE, $all],
       'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $all],
     ];
+  }
+
+  /**
+   * Tests that a tagged query that is not a select is left as it is.
+   */
+  public function testOtherQueryIgnored(): void {
+    $query = $this->createMock(AlterableInterface::class);
+    $query->expects($this->never())->method($this->anything());
+
+    $this->service(TestmodeTaxonomyHooks::class)->queryTaxonomyTermAccessAlter($query);
   }
 
 }

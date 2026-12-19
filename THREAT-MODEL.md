@@ -38,27 +38,27 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 ## Not wanted
 
 ## Validation
-- V1 A runtime finding names the principal, the request (route or view machine name) and the test mode state it needs. It traces the path through `testmode.module` or `src/` to the query, state or render sink.
+- V1 A runtime finding names the principal, the request (route or view machine name) and the test mode state it needs. It traces the path through `src/` to the query, state or render sink.
 - V2 A pipeline finding names the triggering event and ref, the principal who controls it, the workflow step and the secret, token or remote that it reaches.
 - V3 A tooling finding names the `drevops/eddy-tooling` release that `scripts/.eddy-tooling-version` allows and the file in that release. The repository holds none of the tooling configuration.
 - V4 Check runtime findings with `ahoy test`, or with `ahoy test-unit`, `ahoy test-kernel` and `ahoy test-functional`. The Views tests are `tests/src/Functional/*ViewsTest.php`, with fixture views and a Search API index in `tests/modules/testmode_test/`.
 
 ## Surfaces
 ### S1 Query alter hooks
-- paths: `testmode.module`, `src/Testmode.php`
+- paths: `src/Hook/TestmodeViewsHooks.php`, `src/Hook/TestmodeTaxonomyHooks.php`, `src/Testmode.php`, `testmode.services.yml`
 - reached by: P1, P3, P5, P6
 - input: the view a visitor requests and its exposed filters; the stored view lists and patterns (from P6 or P8); the entity titles, names and mail addresses (from P1 and P3) that the patterns match.
 - invariants:
-  - I1 No query changes unless `Testmode::isTestMode()` returns TRUE, and that method reads only the state key `testmode.enabled`. A SQL view gets the `testmode_filter` query tags only in test mode, and only tagged queries are filtered. Enforced: `testmode.module` `testmode_views_query_alter`, `testmode_query_testmode_filter_alter`, `testmode_query_alter`; `src/Testmode.php` `Testmode::isTestMode`.
-  - I2 Patterns reach the database only as the value argument of `condition(..., 'LIKE')`, or of `addCondition(..., '=')` on a Search API query. Table and column names are literals in the module. Enforced: `testmode.module` `testmode_query_testmode_filter_alter`, `testmode_views_query_alter`, `testmode_query_alter`.
-  - I3 The module only adds conditions to the query and removes no condition, tag or access check. A view's patterns form 1 `OR` condition group, which is `AND`ed with the view's filters. On a SQL view it's a top-level condition of the select, and on a Search API view it's in where group 0. Enforced: `testmode.module` `testmode_query_testmode_filter_alter`, `testmode_views_query_alter`, `testmode_query_alter`.
-  - I4 Every SQL or Search API view render array carries the `testmode:views` cache tag, and every mode change made through `Testmode::enableTestMode` or `Testmode::disableTestMode` invalidates that tag. A direct write to `testmode.enabled`, such as Drush `state:set`, doesn't invalidate it, so a listing cached in the previous mode can still render. A SQL view's pattern condition is part of the Views results cache key, through the `testmode_filter` query tags. Enforced: `testmode.module` `testmode_views_query_alter`, `testmode_query_testmode_filter_alter`; `src/Testmode.php` `Testmode::enableTestMode`, `Testmode::disableTestMode`, `Testmode::invalidateCahes`.
-  - I5 The term overview filter applies only to queries tagged `taxonomy_term_access` on the route `entity.taxonomy_vocabulary.overview_form`, and only when `list_term` is set. Enforced: `testmode.module` `testmode_query_alter`.
-  - I6 A Search API view whose index has no field for the entity property stays unfiltered. Enforced: `testmode.module` `testmode_views_query_alter`.
+  - I1 No query changes unless `Testmode::isTestMode()` returns TRUE, and that method reads only the state key `testmode.enabled`. A SQL view gets the `testmode_filter` query tags only in test mode, and only tagged queries are filtered. Enforced: `src/Hook/TestmodeViewsHooks.php` `TestmodeViewsHooks::viewsQueryAlter`, `TestmodeViewsHooks::queryTestmodeFilterAlter`; `src/Hook/TestmodeTaxonomyHooks.php` `TestmodeTaxonomyHooks::queryTaxonomyTermAccessAlter`; `src/Testmode.php` `Testmode::isTestMode`.
+  - I2 Patterns reach the database only as the value argument of `condition(..., 'LIKE')`, or of `addCondition(..., '=')` on a Search API query. Table and column names are literals in the module. Enforced: `src/Hook/TestmodeViewsHooks.php` `TestmodeViewsHooks::queryTestmodeFilterAlter`, `TestmodeViewsHooks::viewsQueryAlter`; `src/Hook/TestmodeTaxonomyHooks.php` `TestmodeTaxonomyHooks::queryTaxonomyTermAccessAlter`.
+  - I3 The module only adds conditions to the query and removes no condition, tag or access check. A view's patterns form 1 `OR` condition group, which is `AND`ed with the view's filters. On a SQL view it's a top-level condition of the select, and on a Search API view it's in where group 0. Enforced: `src/Hook/TestmodeViewsHooks.php` `TestmodeViewsHooks::queryTestmodeFilterAlter`, `TestmodeViewsHooks::viewsQueryAlter`; `src/Hook/TestmodeTaxonomyHooks.php` `TestmodeTaxonomyHooks::queryTaxonomyTermAccessAlter`.
+  - I4 Every SQL or Search API view render array carries the `testmode:views` cache tag, and every mode change made through `Testmode::enableTestMode` or `Testmode::disableTestMode` invalidates that tag. A direct write to `testmode.enabled`, such as Drush `state:set`, doesn't invalidate it, so a listing cached in the previous mode can still render. A SQL view's pattern condition is part of the Views results cache key, through the `testmode_filter` query tags. Enforced: `src/Hook/TestmodeViewsHooks.php` `TestmodeViewsHooks::viewsQueryAlter`, `TestmodeViewsHooks::queryTestmodeFilterAlter`; `src/Testmode.php` `Testmode::enableTestMode`, `Testmode::disableTestMode`, `Testmode::invalidateCahes`.
+  - I5 The term overview filter applies only to queries tagged `taxonomy_term_access` on the route `entity.taxonomy_vocabulary.overview_form`, and only when `list_term` is set. Enforced: `src/Hook/TestmodeTaxonomyHooks.php` `TestmodeTaxonomyHooks::queryTaxonomyTermAccessAlter`.
+  - I6 A Search API view whose index has no field for the entity property stays unfiltered. Enforced: `src/Hook/TestmodeViewsHooks.php` `TestmodeViewsHooks::viewsQueryAlter`.
 - sinks: Views `Sql::addWhere()`, `SelectInterface::join()` and `condition()`, `SearchApiQuery::addWhere()`, the render cache.
 
 ### S2 Settings form and module lifecycle
-- paths: `src/Form/*.php`, `testmode.routing.yml`, `testmode.links.menu.yml`, `testmode.install`, `testmode.info.yml`, `config/**`
+- paths: `src/Form/*.php`, `src/Hook/TestmodeHooks.php`, `testmode.routing.yml`, `testmode.links.menu.yml`, `testmode.install`, `testmode.info.yml`, `config/**`
 - reached by: P6, P8
 - input: the textareas `views_node`, `views_term`, `views_user`, `pattern_node`, `pattern_term` and `pattern_user`, the checkbox `list_term` and the radios `mode`; `$config['testmode.settings']` overrides in `settings.php`.
 - invariants:
@@ -66,7 +66,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
   - I8 The form submits through the Drupal Form API, which checks the form token. Enforced: `src/Form/SettingsForm.php` `SettingsForm` extends `ConfigFormBase`.
   - I9 Stored lists hold trimmed, non-empty strings that match the `sequence` of `string` in the schema. Enforced: `src/Testmode.php` `Testmode::multilineToArray`; `config/schema/testmode.schema.yml` `testmode.settings`.
   - I10 The only raw markup in the form is a literal list built in `buildForm()`. Every other text goes through `t()` with placeholders. Enforced: `src/Form/SettingsForm.php` `SettingsForm::buildForm`.
-  - I11 While the flag is set, every page warns users with `administer site configuration` that test mode is enabled. Enforced: `testmode.module` `testmode_page_bottom`.
+  - I11 While the flag is set, every page warns users with `administer site configuration` that test mode is enabled. Enforced: `src/Hook/TestmodeHooks.php` `TestmodeHooks::pageBottom`.
   - I12 Uninstalling the module clears the flag. Enforced: `testmode.install` `testmode_uninstall`.
 - sinks: the configuration save of `testmode.settings`, the state key `testmode.enabled`, the form and messenger output.
 

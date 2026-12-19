@@ -6,6 +6,7 @@ namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\testmode\Hook\TestmodeHooks;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -33,7 +34,7 @@ class ModuleHooksTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests the warning that testmode_page_bottom() shows.
+   * Tests the warning that TestmodeHooks::pageBottom() shows.
    *
    * @param string[] $permissions
    *   The permissions of the current user.
@@ -48,7 +49,7 @@ class ModuleHooksTest extends TestmodeKernelTestBase {
     $this->testmode->toggleTestMode($mode);
 
     $page_bottom = [];
-    testmode_page_bottom($page_bottom);
+    $this->service(TestmodeHooks::class)->pageBottom($page_bottom);
 
     $this->assertSame([], $page_bottom);
 
@@ -77,6 +78,32 @@ class ModuleHooksTest extends TestmodeKernelTestBase {
       'administrator, no test mode' => [['administer site configuration'], FALSE, FALSE],
       'other user, test mode' => [['access content'], TRUE, FALSE],
       'other user, no test mode' => [['access content'], FALSE, FALSE],
+    ];
+  }
+
+  /**
+   * Tests that the module registers a hook.
+   *
+   * @param string $hook
+   *   The hook name.
+   */
+  #[DataProvider('dataProviderHookRegistered')]
+  public function testHookRegistered(string $hook): void {
+    $this->assertTrue($this->container->get('module_handler')->hasImplementations($hook, 'testmode'));
+  }
+
+  /**
+   * Data provider for testHookRegistered().
+   *
+   * @return array<string, array<int, string>>
+   *   Test cases.
+   */
+  public static function dataProviderHookRegistered(): array {
+    return [
+      'views_query_alter' => ['views_query_alter'],
+      'query_testmode_filter_alter' => ['query_testmode_filter_alter'],
+      'query_taxonomy_term_access_alter' => ['query_taxonomy_term_access_alter'],
+      'page_bottom' => ['page_bottom'],
     ];
   }
 
