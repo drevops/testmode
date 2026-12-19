@@ -20,7 +20,7 @@ class Testmode {
   /**
    * Defines cache key for views.
    */
-  const CACHE_VIEWS = 'testmode:views';
+  public const CACHE_VIEWS = 'testmode:views';
 
   /**
    * The Testmode singleton.
