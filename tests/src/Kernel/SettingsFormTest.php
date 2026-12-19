@@ -26,7 +26,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->testmode->setNodeViews(['content', 'node_view']);
     $this->testmode->setTermViews(['term_view']);
     $this->testmode->setUserViews(['user_admin_people']);
-    $this->testmode->setTermsList(FALSE);
+    $this->testmode->setListTerm(FALSE);
     $this->testmode->setNodePatterns(['[TEST%', '[QA%']);
     $this->testmode->setTermPatterns(['[TERM%']);
     $this->testmode->setUserPatterns(['%@example.com']);
@@ -127,6 +127,27 @@ class SettingsFormTest extends TestmodeKernelTestBase {
         ],
       ],
     ];
+  }
+
+  /**
+   * Tests a direct submission whose form state holds no list values.
+   */
+  public function testSubmitFormWithoutValues(): void {
+    $form_object = $this->container->get('class_resolver')->getInstanceFromDefinition(SettingsForm::class);
+    $this->assertInstanceOf(SettingsForm::class, $form_object);
+
+    $form = [];
+    $form_state = (new FormState())->setValues(['mode' => '1']);
+    $form_object->submitForm($form, $form_state);
+
+    $this->assertTrue($this->testmode->isTestMode());
+    $this->assertSame([], $this->testmode->getNodeViews());
+    $this->assertSame([], $this->testmode->getTermViews());
+    $this->assertFalse($this->testmode->getListTerm());
+    $this->assertSame([], $this->testmode->getUserViews());
+    $this->assertSame([], $this->testmode->getNodePatterns());
+    $this->assertSame([], $this->testmode->getTermPatterns());
+    $this->assertSame([], $this->testmode->getUserPatterns());
   }
 
 }

@@ -68,14 +68,10 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
   #[DataProvider('dataProviderTermOverview')]
   public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $patterns, array $expected): void {
     $this->testmode->setTermPatterns($patterns);
-    $this->testmode->setTermsList($list_term);
+    $this->testmode->setListTerm($list_term);
     $this->testmode->toggleTestMode($mode);
 
-    $request = Request::create('/');
-    $request->setSession(new Session(new MockArraySessionStorage()));
-    $request->attributes->set(RouteObjectInterface::ROUTE_NAME, $route_name);
-    $request->attributes->set(RouteObjectInterface::ROUTE_OBJECT, new Route('/'));
-    $this->container->get('request_stack')->push($request);
+    $this->pushRoute($route_name);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
     $storage->resetCache();
@@ -117,10 +113,29 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
    * Tests that a tagged query that is not a select is left as it is.
    */
   public function testOtherQueryIgnored(): void {
+    $this->testmode->setTermPatterns(['[TEST%']);
+    $this->testmode->setListTerm(TRUE);
+    $this->testmode->enableTestMode();
+    $this->pushRoute('entity.taxonomy_vocabulary.overview_form');
+
     $query = $this->createMock(AlterableInterface::class);
     $query->expects($this->never())->method($this->anything());
 
     $this->service(TestmodeTaxonomyHooks::class)->queryTaxonomyTermAccessAlter($query);
+  }
+
+  /**
+   * Pushes a request for a route onto the request stack.
+   *
+   * @param string $route_name
+   *   The route name.
+   */
+  protected function pushRoute(string $route_name): void {
+    $request = Request::create('/');
+    $request->setSession(new Session(new MockArraySessionStorage()));
+    $request->attributes->set(RouteObjectInterface::ROUTE_NAME, $route_name);
+    $request->attributes->set(RouteObjectInterface::ROUTE_OBJECT, new Route('/'));
+    $this->container->get('request_stack')->push($request);
   }
 
 }

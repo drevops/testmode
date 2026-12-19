@@ -6,6 +6,7 @@ core_version_requirement: ^11.4 || ^12
 dependencies:
   - testmode:testmode
   - drupal:node
+  - drupal:taxonomy
   - drupal:views
   - search_api:search_api
   - search_api:search_api_db

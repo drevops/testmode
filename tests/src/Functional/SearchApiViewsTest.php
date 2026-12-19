@@ -6,7 +6,6 @@ namespace Drupal\Tests\testmode\Functional;
 
 use Drupal\Tests\search_api\Functional\ExampleContentTrait;
 use Drupal\search_api\Entity\Index;
-use Drupal\testmode\Testmode;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -36,22 +35,19 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
   public static $testViews = ['test_testmode_searchapi'];
 
   /**
-   * Test search view.
+   * Tests that a listed search view shows only matching items in test mode.
    */
   public function testSearchViewNoCache(): void {
-    $this->createNodes(20);
+    $labels = $this->createEntities('node', 20);
 
     \Drupal::getContainer()
       ->get('search_api.index_task_manager')
       ->addItemsAll(Index::load('test_content_index'));
     $this->indexItems('test_content_index');
 
-    $this->testmode->setNodePatterns(Testmode::arrayToMultiline([
-      '[TEST%',
-      '[OTHERTEST%',
-    ]));
+    $this->testmode->setNodePatterns($this->patterns('node'));
 
-    // Login to bypass page caching.
+    // Logging in bypasses the page cache.
     $account = $this->drupalCreateUser();
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
@@ -63,12 +59,7 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
       'search_api_fulltext' => 'Article',
     ], 'Apply');
 
-    $this->assertSession()->pageTextContains('Article 1');
-    $this->assertSession()->pageTextContains('Article 2');
-    $this->assertSession()->pageTextContains('[TEST] Article 3');
-    $this->assertSession()->pageTextContains('[TEST] Article 4');
-    $this->assertSession()->pageTextContains('[OTHERTEST] Article 5');
-    $this->assertSession()->pageTextContains('[OTHERTEST] Article 6');
+    $this->assertLabels(array_merge($labels['other'], $labels['matching']), []);
 
     $this->testmode->enableTestMode();
 
@@ -77,12 +68,16 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
       'search_api_fulltext' => 'Article',
     ], 'Apply');
 
-    $this->assertSession()->pageTextNotContains('Article 1');
-    $this->assertSession()->pageTextNotContains('Article 2');
-    $this->assertSession()->pageTextContains('[TEST] Article 3');
-    $this->assertSession()->pageTextContains('[TEST] Article 4');
-    $this->assertSession()->pageTextContains('[OTHERTEST] Article 5');
-    $this->assertSession()->pageTextContains('[OTHERTEST] Article 6');
+    $this->assertLabels($labels['matching'], $labels['other']);
+
+    $this->testmode->setNodePatterns(['[NONE%']);
+
+    $this->drupalGet('/search');
+    $this->submitForm([
+      'search_api_fulltext' => 'Article',
+    ], 'Apply');
+
+    $this->assertLabels([], array_merge($labels['other'], $labels['matching']));
   }
 
 }

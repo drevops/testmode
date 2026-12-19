@@ -18,19 +18,6 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
 
   /**
-   * {@inheritdoc}
-   */
-  protected function tearDown(): void {
-    // Remove any $config override installed by a test so the global state
-    // does not leak into other kernel tests sharing the same PHP process.
-    unset($GLOBALS['config']['testmode.settings']);
-    if (\Drupal::hasContainer()) {
-      \Drupal::configFactory()->reset('testmode.settings');
-    }
-    parent::tearDown();
-  }
-
-  /**
    * Tests that a getter reflects $config[...] overrides.
    *
    * @param string $setter
@@ -74,7 +61,7 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
       'pattern_node' => ['setNodePatterns', 'getNodePatterns', 'pattern_node', ['[TEST%'], ['[QATEST%'], ['[QATEST%']],
       'pattern_term' => ['setTermPatterns', 'getTermPatterns', 'pattern_term', ['[TEST%'], ['[QATEST%'], ['[QATEST%']],
       'pattern_user' => ['setUserPatterns', 'getUserPatterns', 'pattern_user', ['%example%'], ['%qa%'], ['%qa%']],
-      'list_term' => ['setTermsList', 'getListTerm', 'list_term', TRUE, FALSE, FALSE],
+      'list_term' => ['setListTerm', 'getListTerm', 'list_term', TRUE, FALSE, FALSE],
     ];
   }
 

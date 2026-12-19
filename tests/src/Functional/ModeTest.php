@@ -28,7 +28,7 @@ class ModeTest extends TestmodeFunctionalTestBase {
 
     $this->testmode->disableTestMode();
 
-    $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
+    $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled');
   }
 
   /**
@@ -50,7 +50,7 @@ class ModeTest extends TestmodeFunctionalTestBase {
     $this->testmode->disableTestMode();
 
     $this->drupalGet('/admin/config/development/testmode');
-    $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
+    $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
   }
 
