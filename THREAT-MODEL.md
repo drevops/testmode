@@ -87,7 +87,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - invariants:
   - I16 Every workflow sets `permissions: {}` at the top, and each job grants only the permissions it names. Enforced: `.github/workflows/*.yml` top-level and job `permissions`.
   - I17 `Test` runs on `pull_request` with `contents: read`, and every checkout sets `persist-credentials: false`. Enforced: `.github/workflows/test.yml` `on`, `jobs.*.permissions`, `actions/checkout` `with`.
-  - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age. A maintainer merges each Renovate pull request, because `automerge` is off. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`, `automerge`.
+  - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`.
   - I19 `Assign author` runs only for pull requests from this repository. Enforced: `.github/workflows/assign-author.yml` `jobs.assign-author.if`.
   - I20 `Test` checks the SQLite source against a SHA-256 before it builds it. Enforced: `.github/workflows/test.yml` step `Upgrade sqlite3`.
 - sinks: the runner shell, `GITHUB_TOKEN` (`contents: write` in `draft-release-notes.yml`), `CODECOV_TOKEN`, uploaded artifacts.
