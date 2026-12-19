@@ -52,7 +52,7 @@ class ModuleHooksTest extends TestmodeKernelTestBase {
 
     $this->assertSame([], $page_bottom);
 
-    $warnings = array_map('strval', $this->container->get('messenger')->messagesByType(MessengerInterface::TYPE_WARNING));
+    $warnings = array_map(strval(...), $this->container->get('messenger')->messagesByType(MessengerInterface::TYPE_WARNING));
 
     if (!$expect_warning) {
       $this->assertSame([], $warnings);

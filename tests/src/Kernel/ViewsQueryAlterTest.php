@@ -221,6 +221,23 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that a select tagged 'views' with no view metadata is left as it is.
+   */
+  public function testSelectWithoutViewIgnored(): void {
+    $this->testmode->setNodeViews(['test_testmode_node']);
+    $this->testmode->setNodePatterns(['[TEST%']);
+    $this->testmode->enableTestMode();
+
+    $query = $this->container->get('database')->select('node_field_data', 'node_field_data');
+    $query->fields('node_field_data', ['nid']);
+    $query->addTag('views');
+
+    testmode_query_views_alter($query);
+
+    $this->assertSame(['#conjunction' => 'AND'], $query->conditions());
+  }
+
+  /**
    * Tests that a query from another query plugin is left as it is.
    */
   public function testOtherQueryPluginIgnored(): void {

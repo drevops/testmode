@@ -7,7 +7,7 @@ namespace Drupal\Tests\testmode\Kernel;
 use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
-use Drupal\taxonomy\TermStorageInterface;
+use Drupal\taxonomy\TermInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -74,10 +74,16 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
     $this->container->get('request_stack')->push($request);
 
     $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
-    $this->assertInstanceOf(TermStorageInterface::class, $storage);
     $storage->resetCache();
 
-    $names = array_map(static fn(object $term): string => $term->name, $storage->loadTree('tags'));
+    $names = [];
+    foreach ($storage->loadTree('tags', 0, NULL, TRUE) as $term) {
+      if (!$term instanceof TermInterface) {
+        throw new \UnexpectedValueException('The term tree holds no term entity.');
+      }
+
+      $names[] = (string) $term->label();
+    }
     sort($names);
 
     $this->assertSame($expected, $names);
