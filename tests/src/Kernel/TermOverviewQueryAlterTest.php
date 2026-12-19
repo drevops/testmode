@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\taxonomy\TermInterface;
+use Drupal\testmode\Hook\TestmodeTaxonomyHooks;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -17,7 +19,7 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Routing\Route;
 
 /**
- * Tests the filtering that testmode_query_alter() adds to the term overview.
+ * Tests the filtering that TestmodeTaxonomyHooks adds to the term overview.
  *
  * @group Testmode
  */
@@ -58,12 +60,14 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
    *   Whether the term overview is configured for filtering.
    * @param bool $mode
    *   Whether test mode is enabled.
+   * @param string[] $patterns
+   *   The term patterns to configure.
    * @param string[] $expected
    *   The expected term names, sorted.
    */
   #[DataProvider('dataProviderTermOverview')]
-  public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $expected): void {
-    $this->testmode->setTermPatterns(['[TEST%', '[OTHERTEST%']);
+  public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $patterns, array $expected): void {
+    $this->testmode->setTermPatterns($patterns);
     $this->testmode->setTermsList($list_term);
     $this->testmode->toggleTestMode($mode);
 
@@ -98,13 +102,25 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
   public static function dataProviderTermOverview(): array {
     $all = ['Term 3', 'Term [TEST] 4', '[OTHERTEST] Term 2', '[TEST] Term 1'];
     $matching = ['[OTHERTEST] Term 2', '[TEST] Term 1'];
+    $patterns = ['[TEST%', '[OTHERTEST%'];
 
     return [
-      'overview, listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, $matching],
-      'overview, listed, no test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, FALSE, $all],
-      'overview, not listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', FALSE, TRUE, $all],
-      'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $all],
+      'overview, listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, $patterns, $matching],
+      'overview, listed, no test mode' => ['entity.taxonomy_vocabulary.overview_form', TRUE, FALSE, $patterns, $all],
+      'overview, not listed, test mode' => ['entity.taxonomy_vocabulary.overview_form', FALSE, TRUE, $patterns, $all],
+      'overview, listed, test mode, no patterns' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, [], $all],
+      'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $patterns, $all],
     ];
+  }
+
+  /**
+   * Tests that a tagged query that is not a select is left as it is.
+   */
+  public function testOtherQueryIgnored(): void {
+    $query = $this->createMock(AlterableInterface::class);
+    $query->expects($this->never())->method($this->anything());
+
+    $this->service(TestmodeTaxonomyHooks::class)->queryTaxonomyTermAccessAlter($query);
   }
 
 }
