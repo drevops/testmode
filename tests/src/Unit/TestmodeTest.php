@@ -4,46 +4,33 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Unit;
 
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Drupal\Tests\UnitTestCase;
 use Drupal\testmode\Testmode;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Class TestmodeTest.
- *
- * Tests for Testmode module.
+ * Tests the Testmode module.
  *
  * @group Testmode
- *
- * @package Drupal\testmode\Tests
  */
 #[Group('Testmode')]
 class TestmodeTest extends UnitTestCase {
 
   /**
-   * Test for Testmode::matchLike().
-   *
-   * Test for matchLike().
-   *
-   * @dataProvider dataProviderMatchLike
+   * Tests Testmode::matchLike().
    */
   #[DataProvider('dataProviderMatchLike')]
-  public function testMatchLike(string $pattern, string $subject, bool $is_match): void {
+  public function testMatchLike(string $pattern, string $subject, bool $expected): void {
     $actual = Testmode::matchLike($pattern, $subject);
-    if ($is_match) {
-      $this->assertTrue($actual, 'Expected match found');
-    }
-    else {
-      $this->assertFalse($actual, 'Expected not match found');
-    }
+    $this->assertSame($expected, $actual);
   }
 
   /**
    * Data provider for testMatchLike().
    *
    * @return array<array<mixed>>
-   *   Data provider for test.
+   *   Test cases.
    */
   public static function dataProviderMatchLike(): array {
     return [
@@ -100,26 +87,24 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
-   * Test for Testmode::multilineToArray().
+   * Tests Testmode::multilineToArray().
    *
    * @param string|array<string> $string
-   *   String or array of string want to test.
+   *   The string or array of strings under test.
    * @param array<string> $expected
-   *   Expected array string.
-   *
-   * @dataProvider dataProviderMultilineToArray
+   *   The expected array of strings.
    */
   #[DataProvider('dataProviderMultilineToArray')]
   public function testMultilineToArray(string|array $string, array $expected): void {
     $actual = Testmode::multilineToArray($string);
-    $this->assertEquals($expected, $actual);
+    $this->assertSame($expected, $actual);
   }
 
   /**
-   * Data provider for multilineToArray().
+   * Data provider for testMultilineToArray().
    *
    * @return array<array<mixed>>
-   *   Provider data for test.
+   *   Test cases.
    */
   public static function dataProviderMultilineToArray(): array {
     return [
@@ -153,28 +138,26 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
-   * Test for Testmode::arrayToTextarea().
+   * Tests Testmode::arrayToMultiline().
    *
    * @param array<string>|string $array
-   *   Array test.
+   *   The array under test.
    * @param string $expected
-   *   String expected.
-   *
-   * @dataProvider dataProviderArrayToTextarea
+   *   The expected string.
    */
-  #[DataProvider('dataProviderArrayToTextarea')]
-  public function testArrayToTextarea(array|string $array, string $expected): void {
+  #[DataProvider('dataProviderArrayToMultiline')]
+  public function testArrayToMultiline(array|string $array, string $expected): void {
     $actual = Testmode::arrayToMultiline($array);
-    $this->assertEquals($expected, $actual);
+    $this->assertSame($expected, $actual);
   }
 
   /**
-   * Data provider for arrayToTextarea().
+   * Data provider for testArrayToMultiline().
    *
    * @return array<array<mixed>>
-   *   Provider test data.
+   *   Test cases.
    */
-  public static function dataProviderArrayToTextarea(): array {
+  public static function dataProviderArrayToMultiline(): array {
     return [
       [[], ''],
       [[''], ''],

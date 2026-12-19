@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use Drupal\testmode\Testmode;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the settings form.
@@ -30,7 +30,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
   public function testSettingsFormDefaults(): void {
     $this->drupalLoginAdmin();
 
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
     $this->assertSession()->fieldValueEquals('mode', '0');
     $this->assertSession()->fieldValueEquals('views_node', 'content');
     $this->assertSession()->fieldValueEquals('views_term', '');
@@ -47,7 +47,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
   public function testSettingsFormSubmit(): void {
     $this->drupalLoginAdmin();
 
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
     $this->assertSession()->fieldValueEquals('mode', '0');
     $this->assertSession()->fieldValueEquals('views_node', 'content');
     $this->assertSession()->fieldValueEquals('views_term', '');
@@ -56,7 +56,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     $this->assertSession()->fieldValueEquals('pattern_node', '[TEST%');
     $this->assertSession()->fieldValueEquals('pattern_term', '[TEST%');
     $this->assertSession()->fieldValueEquals('pattern_user', '%example%');
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
 
     $this->submitForm([
       'views_node' => Testmode::arrayToMultiline(['vn1', 'vn2']),
@@ -99,17 +99,17 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
   public function testModeSwitch(): void {
     $this->drupalLoginAdmin();
 
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
 
     $this->submitForm([
       'mode' => '1',
     ], 'Save configuration');
     $this->assertTrue($this->testmode->isTestMode());
     $this->assertSession()->pageTextContains('Test mode is enabled');
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
 
     $this->submitForm([
       'mode' => '0',

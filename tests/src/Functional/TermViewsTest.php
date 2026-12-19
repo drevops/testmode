@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\testmode\Testmode;
 use Drupal\views\Views;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the term views.
@@ -62,7 +62,6 @@ class TermViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of views.
     $this->testmode->setTermViews('test_testmode_term');
 
     $this->drupalGet('/test-testmode-term');
@@ -112,10 +111,8 @@ class TermViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of Testmode views.
     $this->testmode->setTermViews('test_testmode_term');
 
-    // Enable Tag caching for this view.
     $view = Views::getView('test_testmode_term');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [
@@ -157,8 +154,8 @@ class TermViewsTest extends TestmodeFunctionalTestBase {
    */
   public function testTermOverview(): void {
     $this->createVocabulary();
-    // Overview page has a limit of 50 items per page, so creating more terms
-    // than a single page to test that filtering correctly applies to a pager.
+    // The overview page lists 50 terms per page, so creating more terms checks
+    // that filtering applies across the pager.
     $this->createTerms(50);
 
     $this->testmode->setTermPatterns(Testmode::arrayToMultiline([
@@ -199,10 +196,9 @@ class TermViewsTest extends TestmodeFunctionalTestBase {
   }
 
   /**
-   * Helper to create vocabulary.
+   * Creates the vocabulary.
    */
   protected function createVocabulary(): void {
-    // Create the vocabulary for the tag field.
     $this->vocabulary = Vocabulary::create([
       'name' => 'Testmode tags',
       'vid' => 'testmode_tags',
@@ -211,7 +207,7 @@ class TermViewsTest extends TestmodeFunctionalTestBase {
   }
 
   /**
-   * Helper to create terms.
+   * Creates terms.
    */
   protected function createTerms(int $count = 0): void {
     for ($i = 0; $i < $count + 2; $i++) {
@@ -256,7 +252,6 @@ class TermViewsTest extends TestmodeFunctionalTestBase {
     $settings += [
       'name' => $this->randomMachineName(),
       'description' => $this->randomMachineName(),
-      // Use the fallback text format.
       'format' => \Drupal::config('filter.settings')->get('fallback_format'),
       'vid' => $this->vocabulary->id(),
       'langcode' => LanguageInterface::LANGCODE_NOT_SPECIFIED,

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the test mode.
@@ -37,19 +37,19 @@ class ModeTest extends TestmodeFunctionalTestBase {
   public function testModeAdminMessage(): void {
     $this->drupalLoginAdmin();
 
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
 
     $this->testmode->enableTestMode();
 
     $this->assertTrue($this->testmode->isTestMode());
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
     $this->assertSession()->pageTextContains('Test mode is enabled');
 
     $this->testmode->disableTestMode();
 
-    $this->drupalGet('admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
   }

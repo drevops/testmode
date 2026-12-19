@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests that Testmode respects $config[...] overrides from settings.php.
@@ -45,15 +45,12 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
    *   Value installed as the $GLOBALS['config'] override.
    * @param mixed $expected
    *   Value expected to be returned by the getter once the override is set.
-   *
-   * @dataProvider dataProviderGetterReflectsOverride
    */
   #[DataProvider('dataProviderGetterReflectsOverride')]
   public function testGetterReflectsOverride(string $setter, string $getter, string $config_key, mixed $stored_value, mixed $override_value, mixed $expected): void {
     $testmode = $this->testmode;
     $testmode->{$setter}($stored_value);
 
-    // Sanity check: without an override the getter reflects the stored value.
     $this->assertSame($stored_value, $testmode->{$getter}(), sprintf('Stored value is returned by %s() before the override is installed.', $getter));
 
     $GLOBALS['config']['testmode.settings'][$config_key] = $override_value;
@@ -77,21 +74,8 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
       'pattern_node' => ['setNodePatterns', 'getNodePatterns', 'pattern_node', ['[TEST%'], ['[QATEST%'], ['[QATEST%']],
       'pattern_term' => ['setTermPatterns', 'getTermPatterns', 'pattern_term', ['[TEST%'], ['[QATEST%'], ['[QATEST%']],
       'pattern_user' => ['setUserPatterns', 'getUserPatterns', 'pattern_user', ['%example%'], ['%qa%'], ['%qa%']],
+      'list_term' => ['setTermsList', 'getListTerm', 'list_term', TRUE, FALSE, FALSE],
     ];
-  }
-
-  /**
-   * Tests that getListTerm() reflects $config[...] overrides.
-   */
-  public function testGetListTermReflectsOverride(): void {
-    $testmode = $this->testmode;
-    $testmode->setTermsList(TRUE);
-    $this->assertTrue($testmode->getListTerm(), 'Stored value is returned by getListTerm() before the override is installed.');
-
-    $GLOBALS['config']['testmode.settings']['list_term'] = FALSE;
-    \Drupal::configFactory()->reset('testmode.settings');
-
-    $this->assertFalse($testmode->getListTerm(), 'getListTerm() returns the overridden value once $config[testmode.settings][list_term] is set.');
   }
 
 }

@@ -18,17 +18,12 @@ use Drupal\testmode\Testmode;
  */
 class SettingsForm extends ConfigFormBase {
 
-  /**
-   * Testmode class instance.
-   */
-  protected Testmode $testmode;
-
-  /**
-   * {@inheritdoc}
-   */
-  public function __construct(ConfigFactoryInterface $config_factory, TypedConfigManagerInterface $typedConfigManager) {
+  public function __construct(
+    ConfigFactoryInterface $config_factory,
+    TypedConfigManagerInterface $typedConfigManager,
+    protected Testmode $testmode,
+  ) {
     parent::__construct($config_factory, $typedConfigManager);
-    $this->testmode = Testmode::getInstance();
   }
 
   /**

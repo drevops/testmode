@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use Drupal\Tests\search_api\Functional\ExampleContentTrait;
 use Drupal\search_api\Entity\Index;
 use Drupal\testmode\Testmode;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the Search API views.
@@ -56,7 +56,6 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of views.
     $this->testmode->setNodeViews('test_testmode_searchapi');
 
     $this->drupalGet('/search');
@@ -84,35 +83,6 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
     $this->assertSession()->pageTextContains('[TEST] Article 4');
     $this->assertSession()->pageTextContains('[OTHERTEST] Article 5');
     $this->assertSession()->pageTextContains('[OTHERTEST] Article 6');
-  }
-
-  /**
-   * Helper to create nodes.
-   */
-  protected function createNodes(int $count = 0): void {
-    for ($i = 0; $i < $count + 2; $i++) {
-      $this->drupalCreateNode([
-        'type' => 'article',
-        'title' => sprintf('Article %s %s', $i + 1, $this->randomMachineName()),
-      ]);
-    }
-
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 1, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 2, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 3, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 4, $this->randomMachineName()),
-    ]);
   }
 
 }

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use PHPUnit\Framework\Attributes\Group;
 use Drupal\testmode\Testmode;
 use Drupal\views\Views;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the node views.
@@ -48,7 +48,6 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of views.
     $this->testmode->setNodeViews('test_testmode_node');
 
     $this->drupalGet('/test-testmode-node');
@@ -97,10 +96,8 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    // Add test view to a list of Testmode views.
     $this->testmode->setNodeViews('test_testmode_node');
 
-    // Enable Tag caching for this view.
     $view = Views::getView('test_testmode_node');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [
@@ -148,7 +145,6 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
       '[OTHERTEST%',
     ]));
 
-    // Disable Tag caching for this view.
     $view = Views::getView('content');
     $view->setDisplay('page_1');
     $view->display_handler->overrideOption('cache', [
@@ -185,35 +181,6 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
 
     $this->drupalGet('/admin/content');
     $this->assertSession()->responseHeaderContains('X-Drupal-Dynamic-Cache', 'UNCACHEABLE');
-  }
-
-  /**
-   * Helper to create nodes.
-   */
-  protected function createNodes(int $count = 0): void {
-    for ($i = 0; $i < $count + 2; $i++) {
-      $this->drupalCreateNode([
-        'type' => 'article',
-        'title' => sprintf('Article %s %s', $i + 1, $this->randomMachineName()),
-      ]);
-    }
-
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 1, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 2, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 3, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 4, $this->randomMachineName()),
-    ]);
   }
 
 }

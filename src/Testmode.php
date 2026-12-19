@@ -9,9 +9,7 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\State\StateInterface;
 
 /**
- * Class Testmode.
- *
- * Class to handle all module operations.
+ * Handles all module operations.
  *
  * @package Drupal\testmode
  */
@@ -20,24 +18,15 @@ class Testmode {
   /**
    * Defines cache key for views.
    */
-  const CACHE_VIEWS = 'testmode:views';
+  public const CACHE_VIEWS = 'testmode:views';
 
   /**
    * The Testmode singleton.
    */
   protected static ?Testmode $instance = NULL;
 
-  /**
-   * Testmode constructor.
-   */
   public function __construct(
-    /**
-     * Drupal config factory.
-     */
     protected ConfigFactoryInterface $configFactory,
-    /**
-     * Drupal state instance.
-     */
     protected StateInterface $state,
   ) {
   }
@@ -124,7 +113,7 @@ class Testmode {
    * Set test mode.
    *
    * @param bool $value
-   *   FLag to set test mode.
+   *   Flag to set test mode.
    *
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
@@ -324,13 +313,13 @@ class Testmode {
   }
 
   /**
-   * Match subject to an MySQL LIKE pattern.
+   * Match subject to a MySQL LIKE pattern.
    *
-   * Not used in this module, but can be used from the alter hook of other
-   * modules.
+   * Not called in this module; other modules can call it from their alter
+   * hooks.
    *
    * @param string $like_pattern
-   *   Patter in MySQL LIKE format.
+   *   Pattern in MySQL LIKE format.
    * @param string $subject
    *   String subject to match.
    *
@@ -351,9 +340,9 @@ class Testmode {
   }
 
   /**
-   * Helper to convert multi-line strings into an array.
+   * Convert a multi-line string into an array.
    *
-   * @param string|array $string
+   * @param string[]|string $string
    *   String value to convert.
    *
    * @return string[]
@@ -365,7 +354,7 @@ class Testmode {
   }
 
   /**
-   * Helper to convert an array to multi-line string value.
+   * Convert an array into a multi-line string.
    *
    * @param string[]|string $array
    *   Array to convert.

@@ -28,17 +28,13 @@ class TestmodeViewsHooks {
    */
   #[Hook('views_query_alter')]
   public function viewsQueryAlter(ViewExecutable $view, QueryPluginBase $query): void {
-    // Don't alter any non-sql views queries.
     if (!$query instanceof Sql && !$query instanceof SearchApiQuery) {
       return;
     }
 
-    // Add cache tag to all views.
-    // Required to invalidate tags when enabling test mode for already cached
-    // views.
-    // Since this module is not for production environment, the views caching
-    // may be reset more often, so using single views tag for all views is
-    // sufficient.
+    // Tag every view, so enabling test mode invalidates views that are already
+    // cached. The module is not for production, so 1 tag shared by all views
+    // is sufficient, although it resets views caches more often.
     $view->element['#cache']['tags'][] = Testmode::CACHE_VIEWS;
 
     $filter = $this->viewFilter((string) $view->id());
@@ -47,20 +43,17 @@ class TestmodeViewsHooks {
     }
 
     if ($query instanceof Sql) {
-      // The built select and the clone that keys the Views results cache carry
-      // these tags, so the condition from queryTestmodeFilterAlter() is part of
-      // the results cache key.
+      // Both the built select and the clone that keys the Views results cache
+      // have these tags. The condition from queryTestmodeFilterAlter() is
+      // therefore part of the results cache key.
       $query->addTag('testmode_filter');
       $query->addTag('testmode_filter_' . $filter['type']);
 
       return;
     }
 
-    // Resolve which indexed field on this Search API index maps to the
-    // entity's property (e.g. 'content_title' on the 'entity:node' datasource
-    // with property path 'title'). The field ID is user-defined at index
-    // creation time, so the only portable way to find it is to scan the index
-    // field definitions.
+    // Field IDs are user-defined at index creation, so scanning the index
+    // fields is the only portable way to find the property's field.
     $field_id = NULL;
     foreach ($query->getIndex()->getFields() as $id => $field) {
       if ($field->getDatasourceId() === $filter['datasource_id'] && $field->getPropertyPath() === $filter['property_path']) {
@@ -70,8 +63,7 @@ class TestmodeViewsHooks {
     }
 
     if ($field_id === NULL) {
-      // The index does not track the entity's filterable property.
-      // Without a field to match against, testmode cannot filter this view.
+      // The index has no field for the property, so the view stays unfiltered.
       return;
     }
 
