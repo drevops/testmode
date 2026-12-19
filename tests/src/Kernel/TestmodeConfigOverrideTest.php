@@ -7,8 +7,6 @@ namespace Drupal\Tests\testmode\Kernel;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Drupal\KernelTests\KernelTestBase;
-use Drupal\testmode\Testmode;
 
 /**
  * Tests that Testmode respects $config[...] overrides from settings.php.
@@ -17,25 +15,7 @@ use Drupal\testmode\Testmode;
  */
 #[Group('Testmode')]
 #[RunTestsInSeparateProcesses]
-class TestmodeConfigOverrideTest extends KernelTestBase {
-
-  /**
-   * {@inheritdoc}
-   */
-  protected static $modules = ['testmode'];
-
-  /**
-   * {@inheritdoc}
-   */
-  protected function setUp(): void {
-    parent::setUp();
-    $this->installConfig(['testmode']);
-    // Reset the Testmode singleton so each test gets a fresh instance that
-    // picks up the current container's config factory.
-    $reflection = new \ReflectionClass(Testmode::class);
-    $instance = $reflection->getProperty('instance');
-    $instance->setValue(NULL, NULL);
-  }
+class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
 
   /**
    * {@inheritdoc}
@@ -70,7 +50,7 @@ class TestmodeConfigOverrideTest extends KernelTestBase {
    */
   #[DataProvider('dataProviderGetterReflectsOverride')]
   public function testGetterReflectsOverride(string $setter, string $getter, string $config_key, mixed $stored_value, mixed $override_value, mixed $expected): void {
-    $testmode = Testmode::getInstance();
+    $testmode = $this->testmode;
     $testmode->{$setter}($stored_value);
 
     // Sanity check: without an override the getter reflects the stored value.
@@ -104,7 +84,7 @@ class TestmodeConfigOverrideTest extends KernelTestBase {
    * Tests that getListTerm() reflects $config[...] overrides.
    */
   public function testGetListTermReflectsOverride(): void {
-    $testmode = Testmode::getInstance();
+    $testmode = $this->testmode;
     $testmode->setTermsList(TRUE);
     $this->assertTrue($testmode->getListTerm(), 'Stored value is returned by getListTerm() before the override is installed.');
 

@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\testmode\Kernel;
+
+use Drupal\Core\Messenger\MessengerInterface;
+use Drupal\Tests\user\Traits\UserCreationTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * Tests the page and lifecycle hooks of the Testmode module.
+ *
+ * @group Testmode
+ */
+#[Group('Testmode')]
+#[RunTestsInSeparateProcesses]
+class ModuleHooksTest extends TestmodeKernelTestBase {
+
+  use UserCreationTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+
+    $this->installEntitySchema('user');
+    $this->installSchema('user', ['users_data']);
+    $this->container->get('router.builder')->rebuild();
+  }
+
+  /**
+   * Tests the warning that testmode_page_bottom() shows.
+   *
+   * @param string[] $permissions
+   *   The permissions of the current user.
+   * @param bool $mode
+   *   Whether test mode is enabled.
+   * @param bool $expect_warning
+   *   Whether the warning is expected.
+   */
+  #[DataProvider('dataProviderPageBottom')]
+  public function testPageBottom(array $permissions, bool $mode, bool $expect_warning): void {
+    $this->setUpCurrentUser([], $permissions);
+    $this->testmode->toggleTestMode($mode);
+
+    $page_bottom = [];
+    testmode_page_bottom($page_bottom);
+
+    $this->assertSame([], $page_bottom);
+
+    $warnings = array_map('strval', $this->container->get('messenger')->messagesByType(MessengerInterface::TYPE_WARNING));
+
+    if (!$expect_warning) {
+      $this->assertSame([], $warnings);
+
+      return;
+    }
+
+    $this->assertCount(1, $warnings);
+    $this->assertStringContainsString('Test mode is enabled.', $warnings[0]);
+    $this->assertStringContainsString('/admin/config/development/testmode', $warnings[0]);
+  }
+
+  /**
+   * Data provider for testPageBottom().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderPageBottom(): array {
+    return [
+      'administrator, test mode' => [['administer site configuration'], TRUE, TRUE],
+      'administrator, no test mode' => [['administer site configuration'], FALSE, FALSE],
+      'other user, test mode' => [['access content'], TRUE, FALSE],
+      'other user, no test mode' => [['access content'], FALSE, FALSE],
+    ];
+  }
+
+  /**
+   * Tests that uninstalling the module clears the test mode flag.
+   */
+  public function testUninstallClearsTestMode(): void {
+    $this->testmode->enableTestMode();
+    $this->assertTrue($this->container->get('state')->get('testmode.enabled'));
+
+    $this->container->get('module_installer')->uninstall(['testmode']);
+
+    // The uninstall rebuilds the container, so the state service is read from
+    // the new one.
+    $this->assertNull(\Drupal::state()->get('testmode.enabled'));
+  }
+
+}
