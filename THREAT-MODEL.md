@@ -81,7 +81,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - sinks: `preg_match()` in `Testmode::matchLike`, the configuration save, state.
 
 ### S4 CI workflows
-- paths: `.github/workflows/test.yml`, `.github/workflows/assign-author.yml`, `.github/workflows/draft-release-notes.yml`, `.github/release-drafter.yml`, `renovate.json`, `codecov.yml`, `composer.json`, `tests/**`
+- paths: `.github/workflows/test.yml`, `.github/workflows/assign-author.yml`, `.github/workflows/draft-release-notes.yml`, `.github/release-drafter.yml`, `renovate.json`, `composer.json`, `tests/**`
 - reached by: P2, P4, P7
 - input: the code of a pull request or a push; the dependency releases that CI resolves without a lock file; the action releases that Renovate proposes.
 - invariants:
@@ -101,7 +101,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
   - I22 `scripts/eddy-tooling` installs the newest stable release (`*`) only when `scripts/.eddy-tooling-version` is missing or empty, and then writes `~X.Y.Z` of that release to the file. Enforced: `scripts/eddy-tooling` `manifest`, `pin`.
   - I23 A change to the constraint, the declared patches or the SHA-256 of a local patch file triggers a reinstall. Enforced: `scripts/eddy-tooling` `is_current`, `patch_checksums`.
   - I24 The lint and test configuration comes from the installed `drevops/eddy-tooling` release, and the repository commits no file that replaces it. A root `phpstan-baseline.neon` would add PHPStan ignores to both the build and Drupal.org GitLab CI. Enforced: `vendor/bin/eddy-assemble` from the tooling package, outside the repository.
-  - I25 Distribution archives exclude `scripts`, `tests`, `.github`, `codecov.yml` and the tooling configuration. Enforced: `.gitattributes`.
+  - I25 Distribution archives exclude `scripts`, `tests`, `.github` and the tooling configuration. Enforced: `.gitattributes`.
 - sinks: the `composer update` that `scripts/eddy-tooling` runs in CI and in the deploy job, the `vendor/bin/eddy-*` commands and the PHPCS, PHPStan, Rector and PHPUnit runs that gate CI.
 
 ### S6 Deploy pipeline
