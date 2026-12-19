@@ -187,33 +187,4 @@ class NodeViewsTest extends TestmodeFunctionalTestBase {
     $this->assertSession()->responseHeaderContains('X-Drupal-Dynamic-Cache', 'UNCACHEABLE');
   }
 
-  /**
-   * Helper to create nodes.
-   */
-  protected function createNodes(int $count = 0): void {
-    for ($i = 0; $i < $count + 2; $i++) {
-      $this->drupalCreateNode([
-        'type' => 'article',
-        'title' => sprintf('Article %s %s', $i + 1, $this->randomMachineName()),
-      ]);
-    }
-
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 1, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[TEST] Article %s %s', $i - $count + 2, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 3, $this->randomMachineName()),
-    ]);
-    $this->drupalCreateNode([
-      'type' => 'article',
-      'title' => sprintf('[OTHERTEST] Article %s %s', $i - $count + 4, $this->randomMachineName()),
-    ]);
-  }
-
 }
