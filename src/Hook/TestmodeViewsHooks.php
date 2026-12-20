@@ -7,7 +7,6 @@ namespace Drupal\testmode\Hook;
 use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Hook\Attribute\Hook;
-use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\search_api\Plugin\views\query\SearchApiQuery;
 use Drupal\testmode\PatternFilter;
 use Drupal\testmode\Testmode;
@@ -19,8 +18,6 @@ use Drupal\views\ViewExecutable;
  * Filters the listed views by the configured patterns in test mode.
  */
 class TestmodeViewsHooks {
-
-  use StringTranslationTrait;
 
   public function __construct(
     protected PatternFilter $patternFilter,
@@ -64,15 +61,10 @@ class TestmodeViewsHooks {
     // items in SQL first.
     $item_ids = $this->patternFilter->searchApiItemIds($type);
 
-    // An unfiltered listing would show the items that test mode hides, so the
-    // listing shows no items instead.
-    if ($item_ids === NULL) {
-      $query->abort($this->t('The test mode patterns match more than @count items, so this listing shows no items. Narrow the patterns at the Testmode settings page.', ['@count' => PatternFilter::SEARCH_API_MAX_ITEMS]));
-
-      return;
-    }
-
-    if ($item_ids === []) {
+    // A NULL list of too many items aborts too, because an unfiltered listing
+    // shows the items that test mode hides. Search API shows an abort message
+    // to every visitor, so the abort has none.
+    if ($item_ids === NULL || $item_ids === []) {
       $query->abort();
 
       return;

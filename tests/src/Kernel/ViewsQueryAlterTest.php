@@ -373,15 +373,13 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $query = $this->createMock(SearchApiQuery::class);
     $query->method('getIndex')->willReturn($index);
     $query->expects($this->never())->method('addCondition');
-    $query->expects($this->once())->method('abort')->with($this->callback(static fn($message): bool => str_contains((string) $message, (string) PatternFilter::SEARCH_API_MAX_ITEMS)));
+    $query->expects($this->once())->method('abort');
 
     $view = $this->createMock(ViewExecutable::class);
     $view->method('id')->willReturn('search_view');
     $view->element = [];
 
-    $hooks = new TestmodeViewsHooks($pattern_filter);
-    $hooks->setStringTranslation($this->container->get('string_translation'));
-    $hooks->viewsQueryAlter($view, $query);
+    (new TestmodeViewsHooks($pattern_filter))->viewsQueryAlter($view, $query);
   }
 
   /**
