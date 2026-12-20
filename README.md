@@ -68,10 +68,10 @@ For example, a page lists 3 featured articles. A test creates 3 articles and mak
 2. Add the machine name of each view that the tests check to the Testmode settings.
 3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, which filters out every item in those views that doesn't match the pattern. Only content that matches the pattern stays in the view.
 
-Behat Steps reads a table value that starts with `[` as plain text. Some other step libraries read a leading `[` as the start of a token. With those libraries, an unquoted `[TEST] Featured article` title fails to parse or creates content with the wrong title. Wrap the title in double quotes:
+Behat Steps reads a table value that starts with `[` as plain text. Some other step libraries read a leading `[` as the start of a token. With those libraries, an unquoted `[TEST] Featured article` title fails to parse or creates content with the wrong title. Wrap the title in double quotes, as in this content step of the [Drupal Extension](https://github.com/jhedstrom/drupalextension):
 
 ```gherkin
-Given article content:
+Given the following "article" content:
   | title                     |
   | "[TEST] Featured article" |
 ```
