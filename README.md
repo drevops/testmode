@@ -29,13 +29,14 @@
 
 ---
 
-**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms and users that match your test content patterns. Existing content that matches a pattern stays visible, so use patterns that only test content matches. Testmode supports testing, so install it on development and test sites only.
+**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the views you pick show only the nodes, terms, users and other content entities that match your test content patterns. Existing content that matches a pattern stays visible, so use patterns that only test content matches. Testmode supports testing, so install it on development and test sites only.
 
 ## Features
 
-- **Filtered views** - Views you list show only content whose node title, term name or user email matches your patterns.
+- **Filtered views** - Views you list show only content whose node title, term name, user email or entity label matches your patterns.
+- **Any content entity type** - Media, comments, products and custom entities get their own views and patterns, matched on their label or on a field you name.
 - **MySQL `LIKE` patterns** - Patterns such as `[TEST%` match the naming convention your tests already use.
-- **Search API views** - Views on a Search API index show only the nodes, terms or users whose title, name or email matches your patterns.
+- **Search API views** - Views on a Search API index show only the entities whose title, name, email or label matches your patterns.
 - **Terms overview filtering** - The core taxonomy terms overview page, which doesn't use Views, gets filtered too.
 - **Stray test mode warning** - Administrators see a warning on every page while test mode stays on.
 - **Drush commands** - `testmode:enable`, `testmode:disable` and `testmode:status` turn test mode on and off and report its state from a terminal.
@@ -53,9 +54,32 @@ drush pm:install testmode
 2. Under **Lists**, enter the machine names of the views to filter in **Node**, **Term** and **User**, 1 per line.
 3. Optional: Clear **Include Taxonomy Terms Overview** to leave the terms overview page unfiltered. It's selected by default.
 4. Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches in **Node title**, **Term name** and **User mail**, 1 per line, such as `[TEST%` for node titles.
-5. Click **Save configuration**.
+5. Optional: Under **Other entity types**, fill in the views and patterns of each other entity type that your tests check. See [Filter views of other entity types](#filter-views-of-other-entity-types).
+6. Click **Save configuration**.
 
 The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
+
+### Filter views of other entity types
+
+**Other entity types** lists every content entity type that Drupal stores in SQL tables, apart from nodes, terms and users. Each type has its own **Views**, **Patterns** and **Field**:
+
+- **Views** - The machine names of the views to filter, 1 per line.
+- **Patterns** - The MySQL `LIKE` patterns that test content matches, 1 per line.
+- **Field** - The machine name of the field that the patterns match. Leave it empty to match the label field of the entity type, such as `name` for media.
+
+The field has to be a base field that holds a single text value in the entity type's own table, such as `name` or `uuid`. Fields added through the **Manage fields** page live in tables of their own, so they can't be matched. An entity type without a label field, such as some custom entities, needs a field. **Save configuration** reports a field that the patterns can't match.
+
+Set the same values in `settings.php` under the `entity_types` key, by entity type ID:
+
+```php
+$config['testmode.settings']['entity_types']['media'] = [
+  'views' => ['media', 'media_library'],
+  'patterns' => ['[TEST%'],
+  'field' => '',
+];
+```
+
+A view listed for an entity type that can't be filtered stays unfiltered, and Testmode logs a warning to the `testmode` channel. Nodes, terms and users keep their own fields under **Lists** and **Patterns**, so an `entity_types` entry for `node`, `taxonomy_term` or `user` has no effect. When 2 lists hold the same view, the first one applies, in this order: nodes, terms, users, then the other entity types.
 
 ### Use case
 
@@ -146,7 +170,7 @@ None.
 ## Recommended modules
 
 - [Behat Steps](https://github.com/drevops/behat-steps) - Its `@testmode` tag turns test mode on for a Behat scenario and off after it finishes.
-- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index to the items of the nodes, terms or users that match the patterns.
+- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index to the items of the entities that match the patterns.
 
 ## Similar projects
 
@@ -166,7 +190,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-Testmode stores the view names and patterns that an administrator enters on its settings page. It passes each pattern to the database as a query argument of a `LIKE` condition, and it outputs no content from outside the site.
+Testmode stores the view names, patterns and field names that an administrator enters on its settings page. It passes each pattern to the database as a query argument of a `LIKE` condition, and it outputs no content from outside the site.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
