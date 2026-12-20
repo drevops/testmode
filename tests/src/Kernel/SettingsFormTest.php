@@ -153,7 +153,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame([], $this->testmode->getNodePatterns());
     $this->assertSame([], $this->testmode->getTermPatterns());
     $this->assertSame([], $this->testmode->getUserPatterns());
-    $this->assertSame(1000, $this->testmode->getSearchApiMaxItems());
+    $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
   }
 
   /**
@@ -165,7 +165,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->container->get('form_builder')->submitForm(SettingsForm::class, $form_state);
 
     $this->assertArrayHasKey('search_api_max_items', $form_state->getErrors());
-    $this->assertSame(1000, $this->testmode->getSearchApiMaxItems());
+    $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
   }
 
 }

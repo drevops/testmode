@@ -324,13 +324,13 @@ class Testmode {
    * this limit.
    *
    * @return int
-   *   The limit. 1000 when the setting is missing or is not a positive
+   *   The limit. 100 when the setting is missing or is not a positive
    *   integer.
    */
   public function getSearchApiMaxItems(): int {
     $value = $this->configFactory->get('testmode.settings')->get('search_api_max_items');
 
-    return is_int($value) && $value > 0 ? $value : 1000;
+    return is_int($value) && $value > 0 ? $value : 100;
   }
 
   /**

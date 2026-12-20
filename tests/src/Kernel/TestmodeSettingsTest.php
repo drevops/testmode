@@ -158,7 +158,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $this->assertSame(['[TEST%'], $this->testmode->getNodePatterns());
     $this->assertSame(['[TEST%'], $this->testmode->getTermPatterns());
     $this->assertSame(['%example%'], $this->testmode->getUserPatterns());
-    $this->assertSame(1000, $this->testmode->getSearchApiMaxItems());
+    $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
   }
 
   /**
@@ -185,8 +185,8 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   public static function dataProviderGetSearchApiMaxItems(): array {
     return [
       'stored limit' => [50, 50],
-      'missing' => [NULL, 1000],
-      'zero' => [0, 1000],
+      'missing' => [NULL, 100],
+      'zero' => [0, 100],
     ];
   }
 
@@ -226,7 +226,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderPostUpdateSearchApiMaxItems(): array {
     return [
-      'missing' => [NULL, 1000],
+      'missing' => [NULL, 100],
       'already set' => [50, 50],
     ];
   }

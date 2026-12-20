@@ -17,5 +17,5 @@ function testmode_post_update_search_api_max_items(): void {
     return;
   }
 
-  $config->set('search_api_max_items', 1000)->save();
+  $config->set('search_api_max_items', 100)->save();
 }

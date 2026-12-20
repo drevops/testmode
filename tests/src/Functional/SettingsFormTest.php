@@ -39,7 +39,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     $this->assertSession()->fieldValueEquals('pattern_node', '[TEST%');
     $this->assertSession()->fieldValueEquals('pattern_term', '[TEST%');
     $this->assertSession()->fieldValueEquals('pattern_user', '%example%');
-    $this->assertSession()->fieldValueEquals('search_api_max_items', '1000');
+    $this->assertSession()->fieldValueEquals('search_api_max_items', '100');
   }
 
   /**
