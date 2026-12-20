@@ -97,8 +97,8 @@ class SettingsForm extends ConfigFormBase {
 
     $form['lists']['search_api_max_items'] = [
       '#type' => 'number',
-      '#title' => $this->t('Search API item limit'),
-      '#description' => $this->t('The maximum number of items that the patterns can match in a Search API view. When more items match, the view shows no items.'),
+      '#title' => $this->t('Maximum matching items for Search API views'),
+      '#description' => $this->t('Search API views are filtered by sending the IDs of all items that match the patterns to the search backend. When more items match than this number, the view shows no results instead of unfiltered results.'),
       '#min' => 1,
       '#required' => TRUE,
       '#default_value' => $this->testmode->getSearchApiMaxItems(),
