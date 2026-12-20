@@ -33,10 +33,10 @@
 
 ## Features
 
-- **Filtered views** - Views you list show only content whose node title, term name, user email or entity label matches your patterns.
-- **Any content entity type** - Media, comments, products and custom entities get their own views and patterns, matched on their label or on a field you name.
+- **Any content entity type** - Nodes, terms, users, media, comments, products and custom entities each get their own views and patterns.
+- **Filtered views** - Views you list show only the entities whose label, or a field you name, matches your patterns.
 - **MySQL `LIKE` patterns** - Patterns such as `[TEST%` match the naming convention your tests already use.
-- **Search API views** - Views on a Search API index show only the entities whose title, name, email or label matches your patterns.
+- **Search API views** - Views on a Search API index show only the entities whose label or named field matches your patterns.
 - **Terms overview filtering** - The core taxonomy terms overview page, which doesn't use Views, gets filtered too.
 - **Stray test mode warning** - Administrators see a warning on every page while test mode stays on.
 - **Drush commands** - `testmode:enable`, `testmode:disable` and `testmode:status` turn test mode on and off and report its state from a terminal.
@@ -51,23 +51,18 @@ drush pm:install testmode
 ## Post-installation
 
 1. Go to **Configuration > Development > Testmode** at `/admin/config/development/testmode`. The page needs the `administer site configuration` permission.
-2. Under **Lists**, enter the machine names of the views to filter in **Node**, **Term** and **User**, 1 per line.
-3. Optional: Clear **Include Taxonomy Terms Overview** to leave the terms overview page unfiltered. It's selected by default.
-4. Under **Patterns**, enter the MySQL `LIKE` patterns that test content matches in **Node title**, **Term name** and **User mail**, 1 per line, such as `[TEST%` for node titles.
-5. Optional: Under **Other entity types**, fill in the views and patterns of each other entity type that your tests check. See [Filter views of other entity types](#filter-views-of-other-entity-types).
-6. Click **Save configuration**.
+2. Under **Entity types**, open the entity type of each view that your tests check, such as **Content (node)**.
+3. In **Views**, enter the machine names of the views to filter, 1 per line.
+4. In **Patterns**, enter the MySQL `LIKE` patterns that test content matches, 1 per line, such as `[TEST%`.
+5. Optional: In **Field**, enter the machine name of the field that the patterns match. Leave it empty to match the label field of the entity type, such as `title` for nodes or `name` for media.
+6. Optional: Under **Taxonomy term (taxonomy_term)**, clear **Include Taxonomy Terms Overview** to leave the terms overview page unfiltered. It's selected by default.
+7. Click **Save configuration**.
 
-The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
+The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`. Term names that match `[TEST%` are filtered on the terms overview page.
 
-### Filter views of other entity types
+**Entity types** lists every content entity type that Drupal stores in SQL tables. The field has to be a base field that holds a single text value. It has to live in the entity type's data table, or in its base table when there's no data table. Fields added through the **Manage fields** page live in tables of their own, so they can't be matched. An entity type without a label field, such as some custom entities, needs a field. **Save configuration** reports a field that the patterns can't match.
 
-**Other entity types** lists every content entity type that Drupal stores in SQL tables, apart from nodes, terms and users. Each type has its own **Views**, **Patterns** and **Field**:
-
-- **Views** - The machine names of the views to filter, 1 per line.
-- **Patterns** - The MySQL `LIKE` patterns that test content matches, 1 per line.
-- **Field** - The machine name of the field that the patterns match. Leave it empty to match the label field of the entity type, such as `name` for media.
-
-The field has to be a base field that holds a single text value. It has to live in the entity type's data table, or in its base table when there's no data table. `name` qualifies on most entity types. Fields added through the **Manage fields** page live in tables of their own, so they can't be matched. An entity type without a label field, such as some custom entities, needs a field. **Save configuration** reports a field that the patterns can't match.
+### Configure entity types in settings.php
 
 Set the same values in `settings.php` under the `entity_types` key, by entity type ID:
 
@@ -77,9 +72,21 @@ $config['testmode.settings']['entity_types']['media'] = [
   'patterns' => ['[TEST%'],
   'field' => '',
 ];
+$config['testmode.settings']['entity_types']['user']['patterns'] = ['%@example.com'];
 ```
 
-A view listed for an entity type that can't be filtered stays unfiltered, and Testmode logs a warning to the `testmode` channel. Nodes, terms and users keep their own fields under **Lists** and **Patterns**, so an `entity_types` entry for `node`, `taxonomy_term` or `user` has no effect. When 2 lists hold the same view, the first one applies, in this order: nodes, terms, users, then the other entity types.
+### Upgrade from 2.x
+
+Run `drush updatedb` after you update to 3.x. The update moves the `views_node`, `views_term`, `views_user`, `pattern_node`, `pattern_term` and `pattern_user` settings into the `entity_types` setting, under `node`, `taxonomy_term` and `user`. The `user` entry gets the `mail` field, so user patterns keep matching email addresses.
+
+Then update the code and settings that used the 2.x names:
+
+- Replace `$config['testmode.settings']['views_node']` and the other 2.x keys in `settings.php` with the `entity_types` keys that [Configure entity types in settings.php](#configure-entity-types-in-settingsphp) shows. Drupal ignores an override of a key that doesn't exist, so a stale override leaves its views unfiltered.
+- Replace `getNodeViews()`, `setNodeViews()` and the other per-type methods of the `Testmode` service with `getViews()`, `setViews()`, `getPatterns()` and `setPatterns()`, which take the entity type ID first, as in `setViews('node', ['content'])`.
+- Replace `invalidateCahes()` with `invalidateCaches()`, and `setTermsList()` with `setListTerm()`.
+- Read `entity_types` in the JSON output of `drush testmode:status`, in place of the `views_*` and `pattern_*` keys.
+
+The `@testmode` tag of Behat Steps works with 3.x as it is.
 
 ### Use case
 
@@ -112,12 +119,12 @@ Use the Drush commands to turn test mode on or off from a CI script or another t
 ```bash
 drush testmode:enable     # Turn test mode on
 drush testmode:disable    # Turn test mode off
-drush testmode:status     # Show the mode, the views and the patterns
+drush testmode:status     # Show the mode and the settings of each entity type
 ```
 
 `testmode:enable` and `testmode:disable` clear the cached views, as the settings page does. When test mode is already in the requested state, the command exits with code 0 and says so.
 
-`testmode:status` prints a table. To print JSON with the lists as arrays, or only the mode, add a Drush output option:
+`testmode:status` prints a table with 1 line per entity type. To print JSON with the `entity_types` setting as it's stored, or only the mode, add a Drush output option:
 
 ```bash
 drush testmode:status --format=json
@@ -126,38 +133,38 @@ drush testmode:status --field=mode
 
 ### Filter mechanics
 
-Testmode filters only while test mode is on, and only the listings that you name on the settings page. A listed view gets filtered only when the patterns field of its list holds at least 1 pattern. A view in more than 1 list takes the patterns of the first list in the order **Node**, **Term**, **User**.
+Testmode filters only while test mode is on, and only the listings that you name on the settings page. A listed view gets filtered only when its entity type holds at least 1 pattern. A view listed for more than 1 entity type takes the patterns of the first one in the `entity_types` setting.
 
-Each list matches its patterns against 1 database column:
+Each entity type matches its patterns against 1 column of the table that holds its field data: the data table of a translatable entity type, otherwise the base table. The defaults match these columns:
 
-| List | Patterns field | Column the patterns match |
+| Entity type | Field | Column the patterns match |
 |---|---|---|
-| **Node** | **Node title** | `title` in `node_field_data` |
-| **Term** | **Term name** | `name` in `taxonomy_term_field_data` |
-| **User** | **User mail** | `mail` in `users_field_data` |
+| **Content (node)** | Label | `title` in `node_field_data` |
+| **Taxonomy term (taxonomy_term)** | Label | `name` in `taxonomy_term_field_data` |
+| **User (user)** | `mail` | `mail` in `users_field_data` |
 
-Each translation is a separate row in these tables, so the patterns match each translation on its own.
+Each translation is a separate row in a data table, so the patterns match each translation on its own. A view listed for an entity type that can't be filtered, such as one whose field doesn't exist, stays unfiltered, and Testmode logs a warning to the `testmode` channel.
 
 #### Views that query the database
 
-For a view that queries the database, Testmode adds 1 condition to the view's query: the column must match at least 1 of the patterns. The view's own filters still apply, even when its filter groups use OR, so the condition only removes items. A view that doesn't query the table of its list stays unfiltered, such as a user view in the **Node** list.
+For a view that queries the database, Testmode adds 1 condition to the view's query: the column must match at least 1 of the patterns. The view's own filters still apply, even when its filter groups use OR, so the condition only removes items. A view that doesn't query the table of its entity type stays unfiltered, such as a user view listed under **Content (node)**.
 
 #### Terms overview page
 
-The core terms overview page of a vocabulary, at `/admin/structure/taxonomy/manage/{taxonomy_vocabulary}/overview`, doesn't use Views. While **Include Taxonomy Terms Overview** is selected, Testmode adds the same condition to the term query of that page, with the patterns from **Term name**.
+The core terms overview page of a vocabulary, at `/admin/structure/taxonomy/manage/{taxonomy_vocabulary}/overview`, doesn't use Views. While **Include Taxonomy Terms Overview** is selected, Testmode adds the same condition to the term query of that page, with the patterns of **Taxonomy term (taxonomy_term)**.
 
 #### Views on a Search API index
 
 Search API has no `LIKE` operator, so it can't match the patterns itself. Testmode filters these views in 2 steps:
 
-1. It queries the database for the IDs of the items whose column matches the patterns. It keeps at most the number of IDs in **Maximum matching items for Search API views** under **Lists**, 100 by default, starting from the highest ID. Tests create their content last, so the highest IDs belong to the test content.
+1. It queries the database for the IDs of the items whose column matches the patterns. It keeps at most the number of IDs in **Maximum matching items for Search API views**, 100 by default, starting from the highest ID. Tests create their content last, so the highest IDs belong to the test content.
 2. It adds 1 condition to the view's Search API query: the result must be 1 of those items.
 
 Search API still runs the search, with the view's keywords, filters, facets, sorting and paging. For example, 20 nodes match `[TEST%`. The view's search returns 500 nodes, and 15 of them are among those 20. In test mode, the view shows those 15 nodes.
 
-The patterns match database values, so the index needs no field for the title, name or email. A test item appears in the view only after Search API indexes it. When no item matches the patterns, the view shows no results.
+The patterns match database values, so the index needs no field for the matched column. A test item appears in the view only after Search API indexes it. When no item matches the patterns, the view shows no results.
 
-A view on an index without the entity type of its list stays unfiltered, such as a view of a node index in the **User** list.
+A view on an index without its entity type stays unfiltered, such as a view of a node index listed under **User (user)**.
 
 #### Cached views
 
