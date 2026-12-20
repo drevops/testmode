@@ -177,7 +177,8 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    * Tests the limit of the Search API item IDs.
    *
    * @param int $extra
-   *   The number of matching users to add to the 2 that match already.
+   *   Number of matching users to create, in addition to the 2 matching users
+   *   from setUp().
    * @param int|null $expected_count
    *   The expected number of item IDs, NULL when no list is expected.
    */

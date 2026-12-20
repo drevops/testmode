@@ -44,10 +44,10 @@ class PatternFilter {
   ];
 
   /**
-   * The most Search API item IDs that searchApiItemIds() returns.
+   * Maximum number of item IDs that searchApiItemIds() returns.
    *
-   * The IDs go to the backend as 1 IN condition, and some backends reject a
-   * condition with more values.
+   * All IDs are sent to the Search API backend in 1 IN condition, and some
+   * backends limit the number of values in a condition.
    */
   public const SEARCH_API_MAX_ITEMS = 1000;
 
@@ -183,7 +183,8 @@ class PatternFilter {
     $query->condition($this->likeGroup($query, 'e.' . $definition['column'], $patterns));
     $query->orderBy('e.' . $definition['id']);
     $query->orderBy('e.langcode');
-    // 1 row past the limit tells a full list from a longer one.
+    // Fetch 1 row more than the limit to detect when more than
+    // self::SEARCH_API_MAX_ITEMS items match.
     $query->range(0, self::SEARCH_API_MAX_ITEMS + 1);
 
     $item_ids = [];
