@@ -55,8 +55,6 @@ drush pm:install testmode
 
 The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
 
-A view on a Search API index gets filtered only when the index holds the entity type of its list: nodes, terms or users. Otherwise the view stays unfiltered. The patterns match the database values, so the index needs no field for the title, name or email.
-
 ### Use case
 
 Running a Behat test on a site with existing content can produce false positives, because the live content mixes with the test content.
@@ -99,6 +97,45 @@ drush testmode:status     # Show the mode, the views and the patterns
 drush testmode:status --format=json
 drush testmode:status --field=mode
 ```
+
+### Filter mechanics
+
+Testmode filters only while test mode is on, and only the listings that you name on the settings page. A listed view gets filtered only when the patterns field of its list holds at least 1 pattern. A view in more than 1 list takes the patterns of the first list in the order **Node**, **Term**, **User**.
+
+Each list matches its patterns against 1 database column:
+
+| List | Patterns field | Column the patterns match |
+|---|---|---|
+| **Node** | **Node title** | `title` in `node_field_data` |
+| **Term** | **Term name** | `name` in `taxonomy_term_field_data` |
+| **User** | **User mail** | `mail` in `users_field_data` |
+
+Each translation is a separate row in these tables, so the patterns match each translation on its own.
+
+#### Views that query the database
+
+For a view that queries the database, Testmode adds 1 condition to the view's query: the column must match at least 1 of the patterns. The view's own filters still apply, even when its filter groups use OR, so the condition only removes items. A view that doesn't query the table of its list stays unfiltered, such as a user view in the **Node** list.
+
+#### Terms overview page
+
+The core terms overview page of a vocabulary, at `/admin/structure/taxonomy/manage/{taxonomy_vocabulary}/overview`, doesn't use Views. While **Include Taxonomy Terms Overview** is selected, Testmode adds the same condition to the term query of that page, with the patterns from **Term name**.
+
+#### Views on a Search API index
+
+Search API has no `LIKE` operator, so it can't match the patterns itself. Testmode filters these views in 2 steps:
+
+1. It queries the database for the IDs of the items whose column matches the patterns. It keeps at most the number of IDs in **Maximum matching items for Search API views** under **Lists**, 100 by default, starting from the highest ID. Tests create their content last, so the highest IDs belong to the test content.
+2. It adds 1 condition to the view's Search API query: the result must be 1 of those items.
+
+Search API still runs the search, with the view's keywords, filters, facets, sorting and paging. For example, 20 nodes match `[TEST%`. The view's search returns 500 nodes, and 15 of them are among those 20. In test mode, the view shows those 15 nodes.
+
+The patterns match database values, so the index needs no field for the title, name or email. A test item appears in the view only after Search API indexes it. When no item matches the patterns, the view shows no results.
+
+A view on an index without the entity type of its list stays unfiltered, such as a view of a node index in the **User** list.
+
+#### Cached views
+
+Every view carries a Testmode cache tag. The settings page, the Drush commands and the `Testmode` service clear that tag when they turn test mode on or off. Saving the settings clears it too while test mode is on. Setting the `testmode.enabled` state directly, such as with `drush state:set`, doesn't clear it, so run `drush cache:rebuild` afterward.
 
 ## Additional requirements
 

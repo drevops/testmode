@@ -302,15 +302,18 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    * @param string[]|null $expected
    *   The expected item IDs of the condition. An empty array expects the
    *   query to be aborted, NULL expects no change.
+   * @param int $limit
+   *   The Search API item limit.
    */
   #[DataProvider('dataProviderSearchApiQuery')]
-  public function testSearchApiQuery(array $titles, array $patterns, bool $valid_datasource, ?array $expected): void {
+  public function testSearchApiQuery(array $titles, array $patterns, bool $valid_datasource, ?array $expected, int $limit = 100): void {
     foreach ($titles as $title) {
       $this->createEntity('node', $title);
     }
 
     $this->testmode->setNodeViews(['search_view']);
     $this->testmode->setNodePatterns($patterns);
+    $this->testmode->setSearchApiMaxItems($limit);
     $this->testmode->enableTestMode();
 
     $index = $this->createMock(IndexInterface::class);
@@ -351,7 +354,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $titles = ['[TEST] Article 1', 'Article 2', '[OTHERTEST] Article 3'];
 
     return [
-      'matching items' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/1:en', 'entity:node/3:en']],
+      'matching items' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en', 'entity:node/1:en']],
+      'more matching items than the limit' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en'], 1],
       'no matching items' => [$titles, ['[QA%'], TRUE, []],
       'index without the datasource' => [$titles, ['[TEST%'], FALSE, NULL],
       'no patterns' => [$titles, [], TRUE, NULL],

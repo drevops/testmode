@@ -95,6 +95,15 @@ class SettingsForm extends ConfigFormBase {
       '#default_value' => Testmode::arrayToMultiline($this->testmode->getUserViews()),
     ];
 
+    $form['lists']['search_api_max_items'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Maximum matching items for Search API views'),
+      '#description' => $this->t('Search API cannot match the patterns, so Testmode finds the items that match them in the database and limits the search to the IDs of those items. The search still runs in Search API, with its keywords, filters and sorting. Testmode uses at most this many IDs, starting from the highest, which belong to the newest items.'),
+      '#min' => 1,
+      '#required' => TRUE,
+      '#default_value' => $this->testmode->getSearchApiMaxItems(),
+    ];
+
     $like_doc_link = Link::fromTextAndUrl($this->t('MySQL LIKE'), Url::fromUri('https://dev.mysql.com/doc/refman/8.0/en/string-comparison-functions.html#operator_like'))->toString();
 
     $like_doc = '<ul>';
@@ -152,6 +161,7 @@ class SettingsForm extends ConfigFormBase {
     $this->testmode->setTermViews((string) $form_state->getValue('views_term'));
     $this->testmode->setListTerm((bool) $form_state->getValue('list_term'));
     $this->testmode->setUserViews((string) $form_state->getValue('views_user'));
+    $this->testmode->setSearchApiMaxItems((int) ($form_state->getValue('search_api_max_items') ?? $this->testmode->getSearchApiMaxItems()));
     $this->testmode->setNodePatterns((string) $form_state->getValue('pattern_node'));
     $this->testmode->setTermPatterns((string) $form_state->getValue('pattern_term'));
     $this->testmode->setUserPatterns((string) $form_state->getValue('pattern_user'));

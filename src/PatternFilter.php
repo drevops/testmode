@@ -156,8 +156,11 @@ class PatternFilter {
    *
    * @return string[]
    *   Item IDs in the format of the Search API entity datasource:
-   *   '<datasource ID>/<entity ID>:<langcode>'. Empty when the type has no
-   *   patterns or no entity matches.
+   *   '<datasource ID>/<entity ID>:<langcode>', highest entity ID first. At
+   *   most as many IDs as the Search API item limit. Empty when the type has
+   *   no patterns or no entity matches.
+   *
+   * @see \Drupal\testmode\Testmode::getSearchApiMaxItems()
    */
   public function searchApiItemIds(string $type): array {
     $patterns = $this->patterns($type);
@@ -172,8 +175,11 @@ class PatternFilter {
     $query->addField('e', $definition['id'], 'id');
     $query->addField('e', 'langcode', 'langcode');
     $query->condition($this->likeGroup($query, 'e.' . $definition['column'], $patterns));
-    $query->orderBy('e.' . $definition['id']);
+    // Tests create their content last, so the highest IDs are kept when more
+    // entities match than the limit.
+    $query->orderBy('e.' . $definition['id'], 'DESC');
     $query->orderBy('e.langcode');
+    $query->range(0, $this->testmode->getSearchApiMaxItems());
 
     $item_ids = [];
     foreach ($query->execute() ?? [] as $row) {
