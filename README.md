@@ -67,7 +67,7 @@ The defaults filter the `content` view by node titles that match `[TEST%` and th
 - **Patterns** - The MySQL `LIKE` patterns that test content matches, 1 per line.
 - **Field** - The machine name of the field that the patterns match. Leave it empty to match the label field of the entity type, such as `name` for media.
 
-The field has to be a base field that holds a single text value in the entity type's data table, or in its base table when the entity type has no data table. `name` qualifies on most entity types. Fields added through the **Manage fields** page live in tables of their own, so they can't be matched. An entity type without a label field, such as some custom entities, needs a field. **Save configuration** reports a field that the patterns can't match.
+The field has to be a base field that holds a single text value. It has to live in the entity type's data table, or in its base table when there's no data table. `name` qualifies on most entity types. Fields added through the **Manage fields** page live in tables of their own, so they can't be matched. An entity type without a label field, such as some custom entities, needs a field. **Save configuration** reports a field that the patterns can't match.
 
 Set the same values in `settings.php` under the `entity_types` key, by entity type ID:
 
