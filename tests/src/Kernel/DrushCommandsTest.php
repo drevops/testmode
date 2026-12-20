@@ -29,7 +29,7 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
   /**
    * Tests that the enable and disable commands change the mode.
    *
-   * @param class-string<\Drupal\testmode\Drush\Commands\ModeCommandBase> $class
+   * @param class-string<\Drupal\testmode\Drush\Commands\TestmodeEnableCommand|\Drupal\testmode\Drush\Commands\TestmodeDisableCommand> $class
    *   The command class.
    * @param bool $initial
    *   Whether test mode is enabled before the command runs.
