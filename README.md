@@ -55,7 +55,7 @@ drush pm:install testmode
 
 The defaults filter the `content` view by node titles that match `[TEST%` and the `user_admin_people` view by user emails that match `%example%`.
 
-A view on a Search API index gets filtered only when the index holds the entity type of its list: nodes, terms or users. Otherwise the view stays unfiltered. The patterns match the database values, so the index needs no field for the title, name or email.
+A view on a Search API index gets filtered only when the index holds the entity type of its list: nodes, terms or users. Otherwise the view stays unfiltered. The patterns match the database values, so the index needs no field for the title, name or email. When the patterns match more than 1000 items, the view shows no items. Keep the patterns narrow enough to match only the content that your tests create.
 
 ### Use case
 
