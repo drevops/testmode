@@ -124,15 +124,12 @@ The core terms overview page of a vocabulary, at `/admin/structure/taxonomy/mana
 
 Search API has no `LIKE` operator, so it can't match the patterns itself. Testmode filters these views in 2 steps:
 
-1. It queries the database for the items whose column matches the patterns.
+1. It queries the database for the IDs of the items whose column matches the patterns. It keeps at most the number of IDs in **Maximum matching items for Search API views** under **Lists**, 100 by default, starting from the highest ID. Tests create their content last, so the highest IDs belong to the test content.
 2. It adds 1 condition to the view's Search API query: the result must be 1 of those items.
 
-Search API still runs the search, with the view's keywords, filters, facets, sorting and paging. The patterns match database values, so the index needs no field for the title, name or email. A test item appears in the view only after Search API indexes it.
+Search API still runs the search, with the view's keywords, filters, facets, sorting and paging. For example, 20 nodes match `[TEST%`. The view's search returns 500 nodes, and 15 of them are among those 20. In test mode, the view shows those 15 nodes.
 
-The view shows no results in these cases:
-
-- No item matches the patterns.
-- More items match than the number in **Maximum matching items for Search API views** under **Lists**, which is 100 by default. Every page load sends the IDs of all matching items to the search backend, and the number keeps that list short.
+The patterns match database values, so the index needs no field for the title, name or email. A test item appears in the view only after Search API indexes it. When no item matches the patterns, the view shows no results.
 
 A view on an index without the entity type of its list stays unfiltered, such as a view of a node index in the **User** list.
 

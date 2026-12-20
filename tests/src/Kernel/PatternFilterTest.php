@@ -166,8 +166,8 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderSearchApiItemIds(): array {
     return [
-      'matching users' => [['%@example.com'], ['entity:user/1:en', 'entity:user/3:en']],
-      'several patterns' => [['qa1%', 'editor%'], ['entity:user/1:en', 'entity:user/2:en']],
+      'matching users' => [['%@example.com'], ['entity:user/3:en', 'entity:user/1:en']],
+      'several patterns' => [['qa1%', 'editor%'], ['entity:user/2:en', 'entity:user/1:en']],
       'no matching user' => [['%@qa.test'], []],
       'no patterns' => [[], []],
     ];
@@ -178,11 +178,11 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    *
    * @param int $limit
    *   The Search API item limit. 2 users from setUp() match the pattern.
-   * @param string[]|null $expected
-   *   The expected item IDs, NULL when no list is expected.
+   * @param string[] $expected
+   *   The expected item IDs.
    */
   #[DataProvider('dataProviderSearchApiItemIdsLimit')]
-  public function testSearchApiItemIdsLimit(int $limit, ?array $expected): void {
+  public function testSearchApiItemIdsLimit(int $limit, array $expected): void {
     $this->testmode->setUserPatterns(['%@example.com']);
     $this->testmode->setSearchApiMaxItems($limit);
 
@@ -197,10 +197,9 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderSearchApiItemIdsLimit(): array {
     return [
-      'largest limit' => [PHP_INT_MAX, ['entity:user/1:en', 'entity:user/3:en']],
-      'under the limit' => [3, ['entity:user/1:en', 'entity:user/3:en']],
-      'at the limit' => [2, ['entity:user/1:en', 'entity:user/3:en']],
-      'over the limit' => [1, NULL],
+      'under the limit' => [3, ['entity:user/3:en', 'entity:user/1:en']],
+      'at the limit' => [2, ['entity:user/3:en', 'entity:user/1:en']],
+      'over the limit keeps the highest ID' => [1, ['entity:user/3:en']],
     ];
   }
 

@@ -154,17 +154,15 @@ class PatternFilter {
    * @param string $type
    *   The type: 'node', 'term' or 'user'.
    *
-   * @return string[]|null
+   * @return string[]
    *   Item IDs in the format of the Search API entity datasource:
-   *   '<datasource ID>/<entity ID>:<langcode>'. Empty when the type has no
-   *   patterns or no entity matches. NULL when more items match than the
-   *   Search API item limit allows. All IDs are sent to the Search API backend
-   *   in 1 IN condition, and some backends limit the number of values in a
-   *   condition.
+   *   '<datasource ID>/<entity ID>:<langcode>', highest entity ID first. At
+   *   most as many IDs as the Search API item limit. Empty when the type has
+   *   no patterns or no entity matches.
    *
    * @see \Drupal\testmode\Testmode::getSearchApiMaxItems()
    */
-  public function searchApiItemIds(string $type): ?array {
+  public function searchApiItemIds(string $type): array {
     $patterns = $this->patterns($type);
 
     if ($patterns === []) {
@@ -177,20 +175,18 @@ class PatternFilter {
     $query->addField('e', $definition['id'], 'id');
     $query->addField('e', 'langcode', 'langcode');
     $query->condition($this->likeGroup($query, 'e.' . $definition['column'], $patterns));
-    $query->orderBy('e.' . $definition['id']);
+    // Tests create their content last, so the highest IDs are kept when more
+    // entities match than the limit.
+    $query->orderBy('e.' . $definition['id'], 'DESC');
     $query->orderBy('e.langcode');
-    $limit = $this->testmode->getSearchApiMaxItems();
-    // Fetch 1 row more than the limit to detect when more items match than
-    // the limit allows. PHP_INT_MAX + 1 overflows to a float, and no more rows
-    // than PHP_INT_MAX can match, so that limit fetches no extra row.
-    $query->range(0, $limit === PHP_INT_MAX ? $limit : $limit + 1);
+    $query->range(0, $this->testmode->getSearchApiMaxItems());
 
     $item_ids = [];
     foreach ($query->execute() ?? [] as $row) {
       $item_ids[] = sprintf('%s/%s:%s', $definition['datasource_id'], $row->id, $row->langcode);
     }
 
-    return count($item_ids) > $limit ? NULL : $item_ids;
+    return $item_ids;
   }
 
   /**

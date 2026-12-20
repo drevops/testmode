@@ -320,8 +320,7 @@ class Testmode {
   /**
    * Get the Search API item limit.
    *
-   * A Search API view shows no items when its patterns match more items than
-   * this limit.
+   * The maximum number of matching item IDs that filter a Search API view.
    *
    * @return int
    *   The limit. 100 when the setting is missing or is not a positive

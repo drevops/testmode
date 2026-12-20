@@ -14,7 +14,6 @@ use Drupal\search_api\Plugin\views\query\SearchApiQuery;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\testmode\Hook\TestmodeViewsHooks;
-use Drupal\testmode\PatternFilter;
 use Drupal\testmode\Testmode;
 use Drupal\user\Entity\User;
 use Drupal\views\Entity\View;
@@ -303,15 +302,18 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    * @param string[]|null $expected
    *   The expected item IDs of the condition. An empty array expects the
    *   query to be aborted, NULL expects no change.
+   * @param int $limit
+   *   The Search API item limit.
    */
   #[DataProvider('dataProviderSearchApiQuery')]
-  public function testSearchApiQuery(array $titles, array $patterns, bool $valid_datasource, ?array $expected): void {
+  public function testSearchApiQuery(array $titles, array $patterns, bool $valid_datasource, ?array $expected, int $limit = 100): void {
     foreach ($titles as $title) {
       $this->createEntity('node', $title);
     }
 
     $this->testmode->setNodeViews(['search_view']);
     $this->testmode->setNodePatterns($patterns);
+    $this->testmode->setSearchApiMaxItems($limit);
     $this->testmode->enableTestMode();
 
     $index = $this->createMock(IndexInterface::class);
@@ -352,34 +354,12 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $titles = ['[TEST] Article 1', 'Article 2', '[OTHERTEST] Article 3'];
 
     return [
-      'matching items' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/1:en', 'entity:node/3:en']],
+      'matching items' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en', 'entity:node/1:en']],
+      'more matching items than the limit' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en'], 1],
       'no matching items' => [$titles, ['[QA%'], TRUE, []],
       'index without the datasource' => [$titles, ['[TEST%'], FALSE, NULL],
       'no patterns' => [$titles, [], TRUE, NULL],
     ];
-  }
-
-  /**
-   * Tests that a Search API query is aborted when too many items match.
-   */
-  public function testSearchApiQueryOverLimitAborted(): void {
-    $pattern_filter = $this->createMock(PatternFilter::class);
-    $pattern_filter->method('viewType')->with('search_view')->willReturn('node');
-    $pattern_filter->method('searchApiItemIds')->with('node')->willReturn(NULL);
-
-    $index = $this->createMock(IndexInterface::class);
-    $index->method('isValidDatasource')->with('entity:node')->willReturn(TRUE);
-
-    $query = $this->createMock(SearchApiQuery::class);
-    $query->method('getIndex')->willReturn($index);
-    $query->expects($this->never())->method('addCondition');
-    $query->expects($this->once())->method('abort');
-
-    $view = $this->createMock(ViewExecutable::class);
-    $view->method('id')->willReturn('search_view');
-    $view->element = [];
-
-    (new TestmodeViewsHooks($pattern_filter))->viewsQueryAlter($view, $query);
   }
 
   /**
