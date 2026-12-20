@@ -65,4 +65,25 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
     ];
   }
 
+  /**
+   * Tests that the settings of other entity types reflect overrides.
+   */
+  public function testEntityTypesOverride(): void {
+    $this->testmode->setViews('media', ['media']);
+    $this->testmode->setPatterns('media', ['[TEST%']);
+
+    $GLOBALS['config']['testmode.settings']['entity_types']['media']['patterns'] = ['[QATEST%'];
+    $GLOBALS['config']['testmode.settings']['entity_types']['media']['field'] = 'name';
+    $GLOBALS['config']['testmode.settings']['entity_types']['comment'] = ['views' => ['comment'], 'patterns' => ['[QATEST%'], 'field' => ''];
+    \Drupal::configFactory()->reset('testmode.settings');
+
+    $this->assertSame(['node', 'taxonomy_term', 'user', 'media', 'comment'], $this->testmode->getEntityTypeIds());
+    $this->assertSame(['media'], $this->testmode->getViews('media'));
+    $this->assertSame(['[QATEST%'], $this->testmode->getPatterns('media'));
+    $this->assertSame('name', $this->testmode->getField('media'));
+    $this->assertSame(['comment'], $this->testmode->getViews('comment'));
+    $this->assertSame(['[QATEST%'], $this->testmode->getPatterns('comment'));
+    $this->assertSame('', $this->testmode->getField('comment'));
+  }
+
 }

@@ -94,17 +94,17 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
    *
    * @param string $setter
    *   The Testmode setter.
-   * @param mixed $value
-   *   The value to set.
+   * @param array<int, mixed> $arguments
+   *   The arguments of the setter.
    * @param bool $mode
    *   Whether test mode is enabled.
    */
   #[DataProvider('dataProviderSetterInvalidatesViews')]
-  public function testSetterInvalidatesViews(string $setter, mixed $value, bool $mode): void {
+  public function testSetterInvalidatesViews(string $setter, array $arguments, bool $mode): void {
     $this->testmode->toggleTestMode($mode);
     $cache = $this->setViewsCacheProbe();
 
-    $this->testmode->{$setter}($value);
+    $this->testmode->{$setter}(...$arguments);
 
     $this->assertSame($mode, $cache->get('testmode_probe') === FALSE);
   }
@@ -117,23 +117,240 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderSetterInvalidatesViews(): array {
     $setters = [
-      'setNodeViews' => ['view'],
-      'setTermViews' => ['view'],
-      'setListTerm' => FALSE,
-      'setUserViews' => ['view'],
-      'setNodePatterns' => ['[QA%'],
-      'setTermPatterns' => ['[QA%'],
-      'setUserPatterns' => ['%@qa.test'],
-      'setSearchApiMaxItems' => 50,
+      'setNodeViews' => ['setNodeViews', [['view']]],
+      'setTermViews' => ['setTermViews', [['view']]],
+      'setListTerm' => ['setListTerm', [FALSE]],
+      'setUserViews' => ['setUserViews', [['view']]],
+      'setNodePatterns' => ['setNodePatterns', [['[QA%']]],
+      'setTermPatterns' => ['setTermPatterns', [['[QA%']]],
+      'setUserPatterns' => ['setUserPatterns', [['%@qa.test']]],
+      'setSearchApiMaxItems' => ['setSearchApiMaxItems', [50]],
+      'setViews, built-in' => ['setViews', ['taxonomy_term', ['view']]],
+      'setViews, other' => ['setViews', ['media', ['view']]],
+      'setPatterns, built-in' => ['setPatterns', ['user', ['%@qa.test']]],
+      'setPatterns, other' => ['setPatterns', ['media', ['[QA%']]],
+      'setField' => ['setField', ['media', 'name']],
     ];
 
     $cases = [];
-    foreach ($setters as $setter => $value) {
-      $cases[$setter . ', test mode'] = [$setter, $value, TRUE];
-      $cases[$setter . ', no test mode'] = [$setter, $value, FALSE];
+    foreach ($setters as $name => [$setter, $arguments]) {
+      $cases[$name . ', test mode'] = [$setter, $arguments, TRUE];
+      $cases[$name . ', no test mode'] = [$setter, $arguments, FALSE];
     }
 
     return $cases;
+  }
+
+  /**
+   * Tests that saving the stored value again changes nothing.
+   *
+   * @param string $setter
+   *   The Testmode setter.
+   * @param array<int, mixed> $arguments
+   *   The arguments of the setter, which match the installed settings.
+   */
+  #[DataProvider('dataProviderUnchangedSettingNotSaved')]
+  public function testUnchangedSettingNotSaved(string $setter, array $arguments): void {
+    $this->testmode->enableTestMode();
+    $cache = $this->setViewsCacheProbe();
+
+    $this->assertSame($this->testmode, $this->testmode->{$setter}(...$arguments));
+
+    $this->assertNotFalse($cache->get('testmode_probe'));
+  }
+
+  /**
+   * Data provider for testUnchangedSettingNotSaved().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderUnchangedSettingNotSaved(): array {
+    return [
+      'node views' => ['setNodeViews', [['content']]],
+      'list term' => ['setListTerm', [TRUE]],
+      'user patterns' => ['setPatterns', ['user', "%example%\n"]],
+      'views of an entity type without settings' => ['setViews', ['media', []]],
+      'field of an entity type without settings' => ['setField', ['media', ' ']],
+    ];
+  }
+
+  /**
+   * Tests the settings of an entity type that is not built in.
+   */
+  public function testEntityTypeSettings(): void {
+    $this->assertSame('', $this->testmode->getField('media'));
+    $this->assertSame([], $this->testmode->getViews('media'));
+    $this->assertSame([], $this->testmode->getPatterns('media'));
+
+    $this->testmode->setViews('media', "media_library\n\nmedia");
+    $this->testmode->setPatterns('media', ['[TEST%', ' ']);
+    $this->testmode->setField('media', ' name ');
+    $this->testmode->setPatterns('comment', '[TEST%');
+
+    $this->assertSame(['media_library', 'media'], $this->testmode->getViews('media'));
+    $this->assertSame(['[TEST%'], $this->testmode->getPatterns('media'));
+    $this->assertSame('name', $this->testmode->getField('media'));
+    $this->assertSame(['node', 'taxonomy_term', 'user', 'media', 'comment'], $this->testmode->getEntityTypeIds());
+    $this->assertSame([
+      'media' => ['views' => ['media_library', 'media'], 'patterns' => ['[TEST%'], 'field' => 'name'],
+      'comment' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => ''],
+    ], $this->config('testmode.settings')->get('entity_types'));
+
+    $this->testmode->setViews('media', []);
+    $this->testmode->setPatterns('media', '');
+    $this->assertSame(['node', 'taxonomy_term', 'user', 'media', 'comment'], $this->testmode->getEntityTypeIds(), 'An entry with a field is kept.');
+
+    $this->testmode->setField('media', '');
+    $this->assertSame(['node', 'taxonomy_term', 'user', 'comment'], $this->testmode->getEntityTypeIds(), 'An entry without views, patterns or a field is removed.');
+    $this->assertSame(['comment' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => '']], $this->config('testmode.settings')->get('entity_types'));
+  }
+
+  /**
+   * Tests that the built-in entity types use their own settings keys.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $views_getter
+   *   The getter of the views of the entity type.
+   * @param string $patterns_getter
+   *   The getter of the patterns of the entity type.
+   * @param string $field
+   *   The field that the patterns match.
+   */
+  #[DataProvider('dataProviderBuiltInEntityTypeSettings')]
+  public function testBuiltInEntityTypeSettings(string $entity_type_id, string $views_getter, string $patterns_getter, string $field): void {
+    $this->testmode->setViews($entity_type_id, ['built_in_view']);
+    $this->testmode->setPatterns($entity_type_id, ['[BUILT-IN%']);
+
+    $this->assertSame(['built_in_view'], $this->testmode->{$views_getter}());
+    $this->assertSame(['[BUILT-IN%'], $this->testmode->{$patterns_getter}());
+    $this->assertSame(['built_in_view'], $this->testmode->getViews($entity_type_id));
+    $this->assertSame(['[BUILT-IN%'], $this->testmode->getPatterns($entity_type_id));
+    $this->assertSame($field, $this->testmode->getField($entity_type_id));
+    $this->assertSame([], $this->config('testmode.settings')->get('entity_types'));
+
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage(sprintf('The field of the built-in entity type "%s" cannot be changed.', $entity_type_id));
+
+    $this->testmode->setField($entity_type_id, 'name');
+  }
+
+  /**
+   * Data provider for testBuiltInEntityTypeSettings().
+   *
+   * @return array<string, array<int, string>>
+   *   Test cases.
+   */
+  public static function dataProviderBuiltInEntityTypeSettings(): array {
+    return [
+      'node' => ['node', 'getNodeViews', 'getNodePatterns', 'title'],
+      'taxonomy_term' => ['taxonomy_term', 'getTermViews', 'getTermPatterns', 'name'],
+      'user' => ['user', 'getUserViews', 'getUserPatterns', 'mail'],
+    ];
+  }
+
+  /**
+   * Tests that the settings of a built-in type under 'entity_types' are unused.
+   */
+  public function testBuiltInEntryIgnored(): void {
+    $this->config('testmode.settings')->set('entity_types', ['node' => ['views' => ['other_view'], 'patterns' => ['[OTHER%'], 'field' => 'body']])->save();
+
+    $this->assertSame(['node', 'taxonomy_term', 'user'], $this->testmode->getEntityTypeIds());
+    $this->assertSame(['content'], $this->testmode->getViews('node'));
+    $this->assertSame(['[TEST%'], $this->testmode->getPatterns('node'));
+    $this->assertSame('title', $this->testmode->getField('node'));
+  }
+
+  /**
+   * Tests that a stored value of the wrong type reads as empty.
+   */
+  public function testInvalidEntityTypeValues(): void {
+    $this->writeRawEntityTypes(['media' => ['views' => 'media', 'patterns' => NULL, 'field' => ['name']]]);
+
+    $this->assertSame([], $this->testmode->getViews('media'));
+    $this->assertSame([], $this->testmode->getPatterns('media'));
+    $this->assertSame('', $this->testmode->getField('media'));
+
+    $this->testmode->setPatterns('media', ['[TEST%']);
+
+    $this->assertSame(['media' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => '']], $this->config('testmode.settings')->get('entity_types'));
+
+    $this->writeRawEntityTypes(['media' => 'media']);
+
+    $this->testmode->setField('media', 'name');
+
+    $this->assertSame(['media' => ['views' => [], 'patterns' => [], 'field' => 'name']], $this->config('testmode.settings')->get('entity_types'));
+
+    $this->writeRawEntityTypes('media');
+
+    $this->assertSame(['node', 'taxonomy_term', 'user'], $this->testmode->getEntityTypeIds());
+  }
+
+  /**
+   * Tests that an entity type ID that is not a machine name is rejected.
+   *
+   * @param string $setter
+   *   The Testmode setter.
+   */
+  #[DataProvider('dataProviderInvalidEntityTypeId')]
+  public function testInvalidEntityTypeId(string $setter): void {
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('The entity type ID "media.views" is not a machine name.');
+
+    $this->testmode->{$setter}('media.views', $setter === 'setField' ? 'name' : ['value']);
+  }
+
+  /**
+   * Data provider for testInvalidEntityTypeId().
+   *
+   * @return array<string, array<int, string>>
+   *   Test cases.
+   */
+  public static function dataProviderInvalidEntityTypeId(): array {
+    return [
+      'setViews' => ['setViews'],
+      'setPatterns' => ['setPatterns'],
+      'setField' => ['setField'],
+    ];
+  }
+
+  /**
+   * Tests that the update hook adds the setting of other entity types.
+   *
+   * @param mixed $stored
+   *   The stored 'entity_types' value. NULL removes the key.
+   * @param array<string, mixed> $expected
+   *   The expected 'entity_types' value after the update.
+   */
+  #[DataProvider('dataProviderUpdateAddsEntityTypes')]
+  public function testUpdateAddsEntityTypes(mixed $stored, array $expected): void {
+    $config = $this->config('testmode.settings');
+    $stored === NULL ? $config->clear('entity_types') : $config->set('entity_types', $stored);
+    $config->save(TRUE);
+    $legacy = array_diff_key($config->getRawData(), ['entity_types' => TRUE]);
+
+    $this->container->get('module_handler')->loadInclude('testmode', 'install');
+    testmode_update_11001();
+
+    $config = $this->config('testmode.settings');
+    $this->assertSame($expected, $config->get('entity_types'));
+    $this->assertSame($legacy, array_diff_key($config->getRawData(), ['entity_types' => TRUE]), 'The node, term and user settings are unchanged.');
+  }
+
+  /**
+   * Data provider for testUpdateAddsEntityTypes().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderUpdateAddsEntityTypes(): array {
+    $media = ['media' => ['views' => ['media'], 'patterns' => ['[TEST%'], 'field' => '']];
+
+    return [
+      'missing setting' => [NULL, []],
+      'existing setting' => [$media, $media],
+    ];
   }
 
   /**
@@ -159,6 +376,8 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $this->assertSame(['[TEST%'], $this->testmode->getTermPatterns());
     $this->assertSame(['%example%'], $this->testmode->getUserPatterns());
     $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
+    $this->assertSame(['node', 'taxonomy_term', 'user'], $this->testmode->getEntityTypeIds());
+    $this->assertSame([], $this->config('testmode.settings')->get('entity_types'));
   }
 
   /**
@@ -238,6 +457,20 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $this->testmode->setNodeViews("0\ncontent");
 
     $this->assertSame(['0', 'content'], $this->testmode->getNodeViews());
+  }
+
+  /**
+   * Writes an 'entity_types' value that the config schema does not allow.
+   *
+   * @param mixed $value
+   *   The value.
+   */
+  protected function writeRawEntityTypes(mixed $value): void {
+    $data = $this->config('testmode.settings')->getRawData();
+    $data['entity_types'] = $value;
+
+    $this->container->get('config.storage')->write('testmode.settings', $data);
+    $this->container->get('config.factory')->reset('testmode.settings');
   }
 
 }

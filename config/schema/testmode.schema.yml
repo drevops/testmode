@@ -43,3 +43,23 @@ testmode.settings:
       constraints:
         Range:
           min: 1
+    entity_types:
+      label: 'Views and patterns of other content entity types, keyed by entity type ID'
+      type: sequence
+      sequence:
+        type: mapping
+        label: 'Entity type'
+        mapping:
+          views:
+            label: 'List of views'
+            type: sequence
+            sequence:
+              type: string
+          patterns:
+            label: 'List of patterns'
+            type: sequence
+            sequence:
+              type: string
+          field:
+            label: 'Field that the patterns match, empty for the label field'
+            type: string

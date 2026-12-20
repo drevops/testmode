@@ -20,6 +20,7 @@ use Drupal\views\ViewExecutable;
 class TestmodeViewsHooks {
 
   public function __construct(
+    protected Testmode $testmode,
     protected PatternFilter $patternFilter,
   ) {
   }
@@ -53,7 +54,7 @@ class TestmodeViewsHooks {
       return;
     }
 
-    if (!$query->getIndex()->isValidDatasource(PatternFilter::TYPES[$type]['datasource_id'])) {
+    if (!$query->getIndex()->isValidDatasource($this->patternFilter->target($type)['datasource_id'])) {
       return;
     }
 
@@ -81,7 +82,7 @@ class TestmodeViewsHooks {
       return;
     }
 
-    foreach (array_keys(PatternFilter::TYPES) as $type) {
+    foreach ($this->testmode->getEntityTypeIds() as $type) {
       if ($query->hasTag('testmode_filter_' . $type)) {
         $this->patternFilter->addCondition($query, $type);
       }

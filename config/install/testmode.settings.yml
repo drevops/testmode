@@ -11,3 +11,4 @@ pattern_term:
 pattern_user:
   - '%example%'
 search_api_max_items: 100
+entity_types: {  }

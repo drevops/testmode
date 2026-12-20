@@ -7,6 +7,8 @@ namespace Drupal\Tests\testmode\Kernel;
 use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\entity_test\Entity\EntityTest;
+use Drupal\entity_test\Entity\EntityTestMul;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\search_api\IndexInterface;
@@ -48,6 +50,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     'node',
     'taxonomy',
     'views',
+    'entity_test',
     'testmode',
   ];
 
@@ -60,6 +63,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
     $this->installEntitySchema('taxonomy_term');
+    $this->installEntitySchema('entity_test');
+    $this->installEntitySchema('entity_test_mul');
     $this->installSchema('node', ['node_access']);
     $this->installConfig(['filter', 'node', 'views']);
 
@@ -74,10 +79,6 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    *   The entity type the view lists.
    * @param string $view_id
    *   The fixture view to execute.
-   * @param string $views_setter
-   *   The Testmode setter for the list of views of the entity type.
-   * @param string $patterns_setter
-   *   The Testmode setter for the patterns of the entity type.
    * @param string[] $patterns
    *   The patterns to configure.
    * @param string[] $matching
@@ -86,7 +87,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    *   Labels that do not match the patterns.
    */
   #[DataProvider('dataProviderViewFiltering')]
-  public function testViewFiltering(string $entity_type, string $view_id, string $views_setter, string $patterns_setter, array $patterns, array $matching, array $other): void {
+  public function testViewFiltering(string $entity_type, string $view_id, array $patterns, array $matching, array $other): void {
     $this->importFixtureView($view_id);
 
     foreach (array_merge($matching, $other) as $label) {
@@ -97,12 +98,12 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     sort($all);
     sort($matching);
 
-    $this->testmode->{$patterns_setter}($patterns);
+    $this->testmode->setPatterns($entity_type, $patterns);
 
     $this->testmode->enableTestMode();
     $this->assertSame($all, $this->executeView($view_id, $entity_type), 'A view that is not listed is not filtered in test mode.');
 
-    $this->testmode->{$views_setter}([$view_id]);
+    $this->testmode->setViews($entity_type, [$view_id]);
 
     $this->testmode->disableTestMode();
     $this->assertSame($all, $this->executeView($view_id, $entity_type), 'A listed view is not filtered while test mode is disabled.');
@@ -122,8 +123,6 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
       'node' => [
         'node',
         'test_testmode_node',
-        'setNodeViews',
-        'setNodePatterns',
         ['[TEST%', '[OTHERTEST%'],
         ['[TEST] Article 1', '[OTHERTEST] Article 2'],
         ['Article 3', 'Article [TEST] 4'],
@@ -131,8 +130,6 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
       'term' => [
         'taxonomy_term',
         'test_testmode_term',
-        'setTermViews',
-        'setTermPatterns',
         ['[TEST%'],
         ['[TEST] Term 1', '[TEST] Term 2'],
         ['Term 3', '[OTHERTEST] Term 4'],
@@ -140,11 +137,23 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
       'user' => [
         'user',
         'test_testmode_user',
-        'setUserViews',
-        'setUserPatterns',
         ['%@example.com'],
         ['qa1@example.com', 'qa2@example.com'],
         ['editor@site.test', 'example.com@site.test'],
+      ],
+      'other entity type, base table only' => [
+        'entity_test',
+        'test_testmode_entity_test',
+        ['[TEST%'],
+        ['[TEST] Entity 1', '[TEST] Entity 2'],
+        ['Entity 3', '[OTHERTEST] Entity 4'],
+      ],
+      'other entity type, data table' => [
+        'entity_test_mul',
+        'test_testmode_entity_test_mul',
+        ['[TEST%', '[OTHERTEST%'],
+        ['[TEST] Entity 1', '[OTHERTEST] Entity 2'],
+        ['Entity 3', 'Entity [TEST] 4'],
       ],
     ];
   }
@@ -293,12 +302,14 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
   /**
    * Tests the condition added to a Search API query.
    *
-   * @param string[] $titles
-   *   Titles of the nodes to create.
+   * @param string $entity_type
+   *   The entity type of the view list.
+   * @param string[] $labels
+   *   Labels of the entities to create.
    * @param string[] $patterns
-   *   The node patterns to configure.
+   *   The patterns to configure.
    * @param bool $valid_datasource
-   *   Whether the index holds the node datasource.
+   *   Whether the index holds the datasource of the entity type.
    * @param string[]|null $expected
    *   The expected item IDs of the condition. An empty array expects the
    *   query to be aborted, NULL expects no change.
@@ -306,18 +317,18 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    *   The Search API item limit.
    */
   #[DataProvider('dataProviderSearchApiQuery')]
-  public function testSearchApiQuery(array $titles, array $patterns, bool $valid_datasource, ?array $expected, int $limit = 100): void {
-    foreach ($titles as $title) {
-      $this->createEntity('node', $title);
+  public function testSearchApiQuery(string $entity_type, array $labels, array $patterns, bool $valid_datasource, ?array $expected, int $limit = 100): void {
+    foreach ($labels as $label) {
+      $this->createEntity($entity_type, $label);
     }
 
-    $this->testmode->setNodeViews(['search_view']);
-    $this->testmode->setNodePatterns($patterns);
+    $this->testmode->setViews($entity_type, ['search_view']);
+    $this->testmode->setPatterns($entity_type, $patterns);
     $this->testmode->setSearchApiMaxItems($limit);
     $this->testmode->enableTestMode();
 
     $index = $this->createMock(IndexInterface::class);
-    $index->method('isValidDatasource')->with('entity:node')->willReturn($valid_datasource);
+    $index->method('isValidDatasource')->with('entity:' . $entity_type)->willReturn($valid_datasource);
 
     $query = $this->createMock(SearchApiQuery::class);
     $query->method('getIndex')->willReturn($index);
@@ -354,11 +365,13 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     $titles = ['[TEST] Article 1', 'Article 2', '[OTHERTEST] Article 3'];
 
     return [
-      'matching items' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en', 'entity:node/1:en']],
-      'more matching items than the limit' => [$titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en'], 1],
-      'no matching items' => [$titles, ['[QA%'], TRUE, []],
-      'index without the datasource' => [$titles, ['[TEST%'], FALSE, NULL],
-      'no patterns' => [$titles, [], TRUE, NULL],
+      'matching items' => ['node', $titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en', 'entity:node/1:en']],
+      'more matching items than the limit' => ['node', $titles, ['[TEST%', '[OTHERTEST%'], TRUE, ['entity:node/3:en'], 1],
+      'no matching items' => ['node', $titles, ['[QA%'], TRUE, []],
+      'index without the datasource' => ['node', $titles, ['[TEST%'], FALSE, NULL],
+      'no patterns' => ['node', $titles, [], TRUE, NULL],
+      'other entity type, matching items' => ['entity_test_mul', $titles, ['[TEST%'], TRUE, ['entity:entity_test_mul/1:en']],
+      'other entity type, index without the datasource' => ['entity_test_mul', $titles, ['[TEST%'], FALSE, NULL],
     ];
   }
 
@@ -382,13 +395,15 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    * @param string $entity_type
    *   The entity type to create.
    * @param string $label
-   *   The node title, term name or user mail.
+   *   The node title, term name, user mail or test entity name.
    */
   protected function createEntity(string $entity_type, string $label): void {
     $entity = match ($entity_type) {
       'node' => Node::create(['type' => 'article', 'title' => $label]),
       'taxonomy_term' => Term::create(['vid' => 'tags', 'name' => $label]),
       'user' => User::create(['name' => $this->randomMachineName(), 'mail' => $label, 'status' => 1]),
+      'entity_test' => EntityTest::create(['name' => $label]),
+      'entity_test_mul' => EntityTestMul::create(['name' => $label]),
       default => throw new \InvalidArgumentException(sprintf('Unsupported entity type "%s".', $entity_type)),
     };
 
@@ -404,7 +419,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    *   The entity type the view lists.
    *
    * @return string[]
-   *   The node titles, term names or user mails of the result rows.
+   *   The node titles, term names, user mails or test entity names of the
+   *   result rows.
    */
   protected function executeView(string $view_id, string $entity_type): array {
     $view = Views::getView($view_id);

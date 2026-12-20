@@ -2,7 +2,7 @@
 
 /**
  * @file
- * Uninstall hook for the Testmode module.
+ * Install, update and uninstall hooks for the Testmode module.
  */
 
 declare(strict_types=1);
@@ -14,4 +14,17 @@ use Drupal\testmode\Testmode;
  */
 function testmode_uninstall(): void {
   Testmode::getInstance()->disableTestMode();
+}
+
+/**
+ * Add the setting for the views and patterns of other entity types.
+ */
+function testmode_update_11001(): void {
+  $config = \Drupal::configFactory()->getEditable('testmode.settings');
+
+  if (is_array($config->get('entity_types'))) {
+    return;
+  }
+
+  $config->set('entity_types', [])->save(TRUE);
 }

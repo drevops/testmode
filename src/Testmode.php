@@ -20,6 +20,18 @@ class Testmode {
    */
   public const CACHE_VIEWS = 'testmode:views';
 
+  /**
+   * The settings keys and the matched field of the built-in entity types.
+   *
+   * These types keep their own settings keys. The 'entity_types' setting
+   * holds every other entity type.
+   */
+  public const BUILT_IN_ENTITY_TYPES = [
+    'node' => ['views' => 'views_node', 'patterns' => 'pattern_node', 'field' => 'title'],
+    'taxonomy_term' => ['views' => 'views_term', 'patterns' => 'pattern_term', 'field' => 'name'],
+    'user' => ['views' => 'views_user', 'patterns' => 'pattern_user', 'field' => 'mail'],
+  ];
+
   public function __construct(
     protected ConfigFactoryInterface $configFactory,
     protected StateInterface $state,
@@ -141,7 +153,7 @@ class Testmode {
    *   Array of node views machine names.
    */
   public function getNodeViews(): array {
-    return $this->getList('views_node');
+    return $this->getViews('node');
   }
 
   /**
@@ -154,7 +166,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setNodeViews(array|string $value): Testmode {
-    return $this->saveSetting('views_node', self::multilineToArray($value));
+    return $this->setViews('node', $value);
   }
 
   /**
@@ -164,7 +176,7 @@ class Testmode {
    *   Array of term views machine names.
    */
   public function getTermViews(): array {
-    return $this->getList('views_term');
+    return $this->getViews('taxonomy_term');
   }
 
   /**
@@ -177,7 +189,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setTermViews(array|string $value): Testmode {
-    return $this->saveSetting('views_term', self::multilineToArray($value));
+    return $this->setViews('taxonomy_term', $value);
   }
 
   /**
@@ -232,7 +244,7 @@ class Testmode {
    *   Array of user views machine names.
    */
   public function getUserViews(): array {
-    return $this->getList('views_user');
+    return $this->getViews('user');
   }
 
   /**
@@ -245,7 +257,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setUserViews(array|string $value): Testmode {
-    return $this->saveSetting('views_user', self::multilineToArray($value));
+    return $this->setViews('user', $value);
   }
 
   /**
@@ -255,7 +267,7 @@ class Testmode {
    *   Array of node patterns.
    */
   public function getNodePatterns(): array {
-    return $this->getList('pattern_node');
+    return $this->getPatterns('node');
   }
 
   /**
@@ -268,7 +280,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setNodePatterns(array|string $value): Testmode {
-    return $this->saveSetting('pattern_node', self::multilineToArray($value));
+    return $this->setPatterns('node', $value);
   }
 
   /**
@@ -278,7 +290,7 @@ class Testmode {
    *   Array of term patterns.
    */
   public function getTermPatterns(): array {
-    return $this->getList('pattern_term');
+    return $this->getPatterns('taxonomy_term');
   }
 
   /**
@@ -291,7 +303,7 @@ class Testmode {
    *   Current class instance.
    */
   public function setTermPatterns(array|string $value): Testmode {
-    return $this->saveSetting('pattern_term', self::multilineToArray($value));
+    return $this->setPatterns('taxonomy_term', $value);
   }
 
   /**
@@ -301,7 +313,7 @@ class Testmode {
    *   Array of user patterns.
    */
   public function getUserPatterns(): array {
-    return $this->getList('pattern_user');
+    return $this->getPatterns('user');
   }
 
   /**
@@ -314,7 +326,170 @@ class Testmode {
    *   Current class instance.
    */
   public function setUserPatterns(array|string $value): Testmode {
-    return $this->saveSetting('pattern_user', self::multilineToArray($value));
+    return $this->setPatterns('user', $value);
+  }
+
+  /**
+   * Gets the IDs of the entity types that have settings.
+   *
+   * @return string[]
+   *   The built-in entity types, then the entity types of the 'entity_types'
+   *   setting in their stored order.
+   */
+  public function getEntityTypeIds(): array {
+    $entity_types = $this->configFactory->get('testmode.settings')->get('entity_types');
+    $ids = is_array($entity_types) ? array_map(strval(...), array_keys($entity_types)) : [];
+
+    return array_values(array_unique(array_merge(array_keys(self::BUILT_IN_ENTITY_TYPES), $ids)));
+  }
+
+  /**
+   * Gets the machine names of the views of an entity type.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return string[]
+   *   The view machine names.
+   */
+  public function getViews(string $entity_type_id): array {
+    return $this->getList(self::settingKey($entity_type_id, 'views'));
+  }
+
+  /**
+   * Sets the machine names of the views of an entity type.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string[]|string $value
+   *   String delimited by a new line or an array.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   */
+  public function setViews(string $entity_type_id, array|string $value): Testmode {
+    return $this->saveEntityTypeSetting($entity_type_id, 'views', self::multilineToArray($value));
+  }
+
+  /**
+   * Gets the patterns of an entity type.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return string[]
+   *   The patterns.
+   */
+  public function getPatterns(string $entity_type_id): array {
+    return $this->getList(self::settingKey($entity_type_id, 'patterns'));
+  }
+
+  /**
+   * Sets the patterns of an entity type.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string[]|string $value
+   *   String delimited by a new line or an array.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   */
+  public function setPatterns(string $entity_type_id, array|string $value): Testmode {
+    return $this->saveEntityTypeSetting($entity_type_id, 'patterns', self::multilineToArray($value));
+  }
+
+  /**
+   * Gets the field that the patterns of an entity type match.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return string
+   *   The field name. Empty when the patterns match the label field.
+   */
+  public function getField(string $entity_type_id): string {
+    if (isset(self::BUILT_IN_ENTITY_TYPES[$entity_type_id])) {
+      return self::BUILT_IN_ENTITY_TYPES[$entity_type_id]['field'];
+    }
+
+    $value = $this->configFactory->get('testmode.settings')->get(self::settingKey($entity_type_id, 'field'));
+
+    return is_string($value) ? $value : '';
+  }
+
+  /**
+   * Sets the field that the patterns of an entity type match.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID. Built-in entity types match a fixed field.
+   * @param string $field
+   *   The field name. Empty to match the label field.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   */
+  public function setField(string $entity_type_id, string $field): Testmode {
+    if (isset(self::BUILT_IN_ENTITY_TYPES[$entity_type_id])) {
+      throw new \InvalidArgumentException(sprintf('The field of the built-in entity type "%s" cannot be changed.', $entity_type_id));
+    }
+
+    return $this->saveEntityTypeSetting($entity_type_id, 'field', trim($field));
+  }
+
+  /**
+   * Gets the settings key of a value of an entity type.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $name
+   *   The value: 'views', 'patterns' or 'field'.
+   *
+   * @return string
+   *   The key under 'testmode.settings'.
+   */
+  protected static function settingKey(string $entity_type_id, string $name): string {
+    return self::BUILT_IN_ENTITY_TYPES[$entity_type_id][$name] ?? sprintf('entity_types.%s.%s', $entity_type_id, $name);
+  }
+
+  /**
+   * Saves a value of an entity type.
+   *
+   * An 'entity_types' entry without views, patterns or a field is removed.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $name
+   *   The value: 'views', 'patterns' or 'field'.
+   * @param string[]|string $value
+   *   The value to save.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   */
+  protected function saveEntityTypeSetting(string $entity_type_id, string $name, array|string $value): Testmode {
+    if (isset(self::BUILT_IN_ENTITY_TYPES[$entity_type_id])) {
+      return $this->saveSetting(self::settingKey($entity_type_id, $name), $value);
+    }
+
+    // Entity type IDs are machine names, so a dot would address a nested key.
+    if (!preg_match('/^[a-z0-9_]+$/', $entity_type_id)) {
+      throw new \InvalidArgumentException(sprintf('The entity type ID "%s" is not a machine name.', $entity_type_id));
+    }
+
+    $stored = $this->configFactory->getEditable('testmode.settings')->get('entity_types.' . $entity_type_id);
+    $stored = is_array($stored) ? $stored : [];
+
+    $entry = [
+      'views' => is_array($stored['views'] ?? NULL) ? $stored['views'] : [],
+      'patterns' => is_array($stored['patterns'] ?? NULL) ? $stored['patterns'] : [],
+      'field' => is_string($stored['field'] ?? NULL) ? $stored['field'] : '',
+    ];
+    $entry[$name] = $value;
+
+    $empty = $entry['views'] === [] && $entry['patterns'] === [] && $entry['field'] === '';
+
+    return $this->saveSetting('entity_types.' . $entity_type_id, $empty ? NULL : $entry);
   }
 
   /**
@@ -370,16 +545,25 @@ class Testmode {
   /**
    * Saves a setting.
    *
+   * A value equal to the stored one is not saved.
+   *
    * @param string $key
    *   The key under 'testmode.settings'.
    * @param mixed $value
-   *   The value to save.
+   *   The value to save. NULL removes the key.
    *
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
   protected function saveSetting(string $key, mixed $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')->set($key, $value)->save();
+    $config = $this->configFactory->getEditable('testmode.settings');
+
+    if ($config->get($key) === $value) {
+      return $this;
+    }
+
+    $value === NULL ? $config->clear($key) : $config->set($key, $value);
+    $config->save();
 
     // Views are filtered only in test mode, so only then do cached views
     // depend on the settings.

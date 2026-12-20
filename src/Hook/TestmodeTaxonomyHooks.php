@@ -43,7 +43,7 @@ class TestmodeTaxonomyHooks {
 
     // The term tree query selects 1 row per term from the term data table, in
     // the default language, so the condition goes on that table directly.
-    $this->patternFilter->addCondition($query, 'term');
+    $this->patternFilter->addCondition($query, 'taxonomy_term');
   }
 
 }
