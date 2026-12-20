@@ -43,6 +43,14 @@ class PatternFilter {
     ],
   ];
 
+  /**
+   * The most Search API item IDs that searchApiItemIds() returns.
+   *
+   * The IDs go to the backend as 1 IN condition, and some backends reject a
+   * condition with more values.
+   */
+  public const SEARCH_API_MAX_ITEMS = 1000;
+
   public function __construct(
     protected Testmode $testmode,
     protected Connection $database,
@@ -154,12 +162,13 @@ class PatternFilter {
    * @param string $type
    *   The type: 'node', 'term' or 'user'.
    *
-   * @return string[]
+   * @return string[]|null
    *   Item IDs in the format of the Search API entity datasource:
    *   '<datasource ID>/<entity ID>:<langcode>'. Empty when the type has no
-   *   patterns or no entity matches.
+   *   patterns or no entity matches. NULL when more than
+   *   self::SEARCH_API_MAX_ITEMS items match.
    */
-  public function searchApiItemIds(string $type): array {
+  public function searchApiItemIds(string $type): ?array {
     $patterns = $this->patterns($type);
 
     if ($patterns === []) {
@@ -174,13 +183,15 @@ class PatternFilter {
     $query->condition($this->likeGroup($query, 'e.' . $definition['column'], $patterns));
     $query->orderBy('e.' . $definition['id']);
     $query->orderBy('e.langcode');
+    // 1 row past the limit tells a full list from a longer one.
+    $query->range(0, self::SEARCH_API_MAX_ITEMS + 1);
 
     $item_ids = [];
     foreach ($query->execute() ?? [] as $row) {
       $item_ids[] = sprintf('%s/%s:%s', $definition['datasource_id'], $row->id, $row->langcode);
     }
 
-    return $item_ids;
+    return count($item_ids) > self::SEARCH_API_MAX_ITEMS ? NULL : $item_ids;
   }
 
   /**

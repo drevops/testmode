@@ -174,6 +174,51 @@ class PatternFilterTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests the limit of the Search API item IDs.
+   *
+   * @param int $extra
+   *   The number of matching users to add to the 2 that match already.
+   * @param int|null $expected_count
+   *   The expected number of item IDs, NULL when no list is expected.
+   */
+  #[DataProvider('dataProviderSearchApiItemIdsLimit')]
+  public function testSearchApiItemIdsLimit(int $extra, ?int $expected_count): void {
+    $insert = $this->container->get('database')->insert('users_field_data')->fields(['uid', 'langcode', 'preferred_langcode', 'name', 'mail', 'status', 'created', 'changed', 'access', 'login', 'default_langcode']);
+
+    for ($uid = 100; $uid < 100 + $extra; $uid++) {
+      $insert->values([$uid, 'en', 'en', 'qa' . $uid, sprintf('qa%d@example.com', $uid), 1, 0, 0, 0, 0, 1]);
+    }
+
+    $insert->execute();
+
+    $this->testmode->setUserPatterns(['%@example.com']);
+
+    $item_ids = $this->patternFilter->searchApiItemIds('user');
+
+    if ($expected_count === NULL) {
+      $this->assertNull($item_ids);
+
+      return;
+    }
+
+    $this->assertIsArray($item_ids);
+    $this->assertCount($expected_count, $item_ids);
+  }
+
+  /**
+   * Data provider for testSearchApiItemIdsLimit().
+   *
+   * @return array<string, array<int, int|null>>
+   *   Test cases.
+   */
+  public static function dataProviderSearchApiItemIdsLimit(): array {
+    return [
+      'at the limit' => [PatternFilter::SEARCH_API_MAX_ITEMS - 2, PatternFilter::SEARCH_API_MAX_ITEMS],
+      'over the limit' => [PatternFilter::SEARCH_API_MAX_ITEMS - 1, NULL],
+    ];
+  }
+
+  /**
    * Tests that an unknown type is rejected.
    *
    * @param string $method

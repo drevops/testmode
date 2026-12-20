@@ -14,6 +14,7 @@ use Drupal\search_api\Plugin\views\query\SearchApiQuery;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\testmode\Hook\TestmodeViewsHooks;
+use Drupal\testmode\PatternFilter;
 use Drupal\testmode\Testmode;
 use Drupal\user\Entity\User;
 use Drupal\views\Entity\View;
@@ -356,6 +357,31 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
       'index without the datasource' => [$titles, ['[TEST%'], FALSE, NULL],
       'no patterns' => [$titles, [], TRUE, NULL],
     ];
+  }
+
+  /**
+   * Tests that a Search API query is aborted when too many items match.
+   */
+  public function testSearchApiQueryOverLimitAborted(): void {
+    $pattern_filter = $this->createMock(PatternFilter::class);
+    $pattern_filter->method('viewType')->with('search_view')->willReturn('node');
+    $pattern_filter->method('searchApiItemIds')->with('node')->willReturn(NULL);
+
+    $index = $this->createMock(IndexInterface::class);
+    $index->method('isValidDatasource')->with('entity:node')->willReturn(TRUE);
+
+    $query = $this->createMock(SearchApiQuery::class);
+    $query->method('getIndex')->willReturn($index);
+    $query->expects($this->never())->method('addCondition');
+    $query->expects($this->once())->method('abort')->with($this->callback(static fn($message): bool => str_contains((string) $message, (string) PatternFilter::SEARCH_API_MAX_ITEMS)));
+
+    $view = $this->createMock(ViewExecutable::class);
+    $view->method('id')->willReturn('search_view');
+    $view->element = [];
+
+    $hooks = new TestmodeViewsHooks($pattern_filter);
+    $hooks->setStringTranslation($this->container->get('string_translation'));
+    $hooks->viewsQueryAlter($view, $query);
   }
 
   /**
