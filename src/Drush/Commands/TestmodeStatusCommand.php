@@ -82,13 +82,29 @@ final class TestmodeStatusCommand extends Command {
 
     // Applies to the table, CSV and list formats only, so JSON and YAML keep
     // the lists and the boolean.
-    $status->addRendererFunction(static fn(mixed $key, mixed $value): mixed => match (TRUE) {
+    $status->addRendererFunction(static::renderCell(...));
+
+    return $status;
+  }
+
+  /**
+   * Renders a status value as text.
+   *
+   * @param mixed $key
+   *   The field name.
+   * @param mixed $value
+   *   The value.
+   *
+   * @return mixed
+   *   A list as comma-separated values, a boolean as 'yes' or 'no', or any
+   *   other value unchanged.
+   */
+  protected static function renderCell(mixed $key, mixed $value): mixed {
+    return match (TRUE) {
       is_array($value) => implode(', ', $value),
       is_bool($value) => $value ? 'yes' : 'no',
       default => $value,
-    });
-
-    return $status;
+    };
   }
 
 }
