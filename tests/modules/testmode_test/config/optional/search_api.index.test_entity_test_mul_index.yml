@@ -1,0 +1,43 @@
+langcode: en
+status: true
+dependencies:
+  config:
+    - search_api.server.test_server
+  module:
+    - entity_test
+    - search_api
+id: test_entity_test_mul_index
+name: 'Test entity index'
+description: 'Test index of multilingual test entities'
+read_only: false
+field_settings:
+  name:
+    label: Name
+    datasource_id: 'entity:entity_test_mul'
+    property_path: name
+    type: string
+    dependencies:
+      module:
+        - entity_test
+datasource_settings:
+  'entity:entity_test_mul':
+    bundles:
+      default: true
+      selected: {  }
+    languages:
+      default: true
+      selected: {  }
+processor_settings:
+  add_url: {  }
+  aggregated_field: {  }
+  entity_type: {  }
+  language_with_fallback: {  }
+  rendered_item: {  }
+tracker_settings:
+  default:
+    indexing_order: fifo
+options:
+  cron_limit: 50
+  index_directly: true
+  track_changes_in_references: true
+server: test_server

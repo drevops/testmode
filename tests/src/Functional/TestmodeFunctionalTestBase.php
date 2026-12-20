@@ -6,6 +6,7 @@ namespace Drupal\Tests\testmode\Functional;
 
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Tests\views\Functional\ViewTestBase;
+use Drupal\entity_test\Entity\EntityTestMul;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\testmode\Testmode;
@@ -65,25 +66,26 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
   /**
    * Creates entities that the patterns of their type match or do not match.
    *
-   * Nodes and terms are matched by the '[TEST%' and '[OTHERTEST%' patterns.
-   * Users are matched by the '%@example.com' and '%@otherexample.com'
-   * patterns. Matching terms have a higher weight, so term trees list them
-   * after the other terms under any collation.
+   * Nodes, terms and test entities are matched by the '[TEST%' and
+   * '[OTHERTEST%' patterns. Users are matched by the '%@example.com' and
+   * '%@otherexample.com' patterns. Matching terms have a higher weight, so
+   * term trees list them after the other terms under any collation.
    *
    * @param string $type
-   *   The type: 'node', 'term' or 'user'.
+   *   The type: 'node', 'term', 'user' or 'entity_test_mul'.
    * @param int $count
    *   The number of entities that do not match, in addition to 2.
    *
    * @return array{matching: string[], other: string[]}
-   *   The labels of the created entities: node titles, term names or user
-   *   names.
+   *   The labels of the created entities: node titles, term names, user names
+   *   or test entity names.
    */
   protected function createEntities(string $type, int $count = 0): array {
     $word = match ($type) {
       'node' => 'Article',
       'term' => 'Term',
       'user' => 'User',
+      'entity_test_mul' => 'Entity',
       default => throw new \InvalidArgumentException(sprintf('Unknown type "%s".', $type)),
     };
 
@@ -137,9 +139,9 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
    * Creates an entity.
    *
    * @param string $type
-   *   The type: 'node', 'term' or 'user'.
+   *   The type: 'node', 'term', 'user' or 'entity_test_mul'.
    * @param string $label
-   *   The node title, term name or user name.
+   *   The node title, term name, user name or test entity name.
    * @param string $domain
    *   The mail domain of a user.
    * @param int $weight
@@ -153,6 +155,7 @@ abstract class TestmodeFunctionalTestBase extends ViewTestBase {
       'node' => $this->drupalCreateNode(['type' => 'article', 'title' => $label]),
       'term' => $this->createTerm($label, $weight),
       'user' => $this->drupalCreateUser([], $label, FALSE, ['mail' => str_replace(' ', '_', $label) . '@' . $domain]),
+      'entity_test_mul' => EntityTestMul::create(['name' => $label])->save(),
       default => throw new \InvalidArgumentException(sprintf('Unknown type "%s".', $type)),
     };
 

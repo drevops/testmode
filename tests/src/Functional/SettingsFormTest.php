@@ -22,7 +22,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
    *
    * @var string[]
    */
-  protected static $modules = ['testmode'];
+  protected static $modules = ['testmode', 'entity_test'];
 
   /**
    * Test that setting form works correctly.
@@ -120,6 +120,43 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     ], 'Save configuration');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
+  }
+
+  /**
+   * Tests the settings of the other entity types.
+   */
+  public function testEntityTypesSubmit(): void {
+    $this->drupalLoginAdmin();
+
+    $this->drupalGet('/admin/config/development/testmode');
+    $this->assertSession()->pageTextContains('Other entity types');
+    $this->assertSession()->pageTextContains('Test entity (entity_test)');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test][views]', '');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test][patterns]', '');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test][field]', '');
+    $this->assertSession()->fieldNotExists('entity_types[user][views]');
+
+    $this->submitForm([
+      'entity_types[entity_test_no_label][views]' => 'no_label_view',
+    ], 'Save configuration');
+
+    $this->assertSession()->pageTextContains('The views of Entity Test without label cannot be filtered: The entity type "entity_test_no_label" has no label field, so it needs a field to match.');
+    $this->assertSame([], $this->testmode->getViews('entity_test_no_label'));
+
+    $this->submitForm([
+      'entity_types[entity_test][views]' => Testmode::arrayToMultiline(['ve1', 've2']),
+      'entity_types[entity_test][patterns]' => Testmode::arrayToMultiline(['pe1', 'pe2']),
+      'entity_types[entity_test_no_label][views]' => 'no_label_view',
+      'entity_types[entity_test_no_label][field]' => 'name',
+    ], 'Save configuration');
+
+    $this->assertSession()->pageTextContains('The configuration options have been saved.');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test][views]', Testmode::arrayToMultiline(['ve1', 've2']));
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test][patterns]', Testmode::arrayToMultiline(['pe1', 'pe2']));
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test_no_label][views]', 'no_label_view');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test_no_label][field]', 'name');
+    $this->assertSame(['ve1', 've2'], $this->testmode->getViews('entity_test'));
+    $this->assertSame('name', $this->testmode->getField('entity_test_no_label'));
   }
 
 }
