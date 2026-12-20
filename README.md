@@ -36,6 +36,7 @@
 - **Search API views** - Views on a Search API index show only the nodes, terms or users whose title, name or email matches your patterns.
 - **Terms overview filtering** - The core taxonomy terms overview page, which doesn't use Views, gets filtered too.
 - **Stray test mode warning** - Administrators see a warning on every page while test mode stays on.
+- **Drush commands** - `testmode:enable`, `testmode:disable` and `testmode:status` turn test mode on and off and report its state from a terminal.
 
 ## Installation
 
@@ -71,6 +72,25 @@ For example, a page lists 3 featured articles. A test creates 3 articles and mak
 The `@testmode` tag comes from the [Testmode steps](https://github.com/drevops/behat-steps/blob/main/docs/content/drupal-steps/testmode.md) of Behat Steps. Install them with `composer require --dev drevops/behat-steps:^4`.
 
 To turn test mode on or off by hand, select **Enabled** or **Disabled** under **Test mode** on the settings page.
+
+### Drush commands
+
+Use the Drush commands to turn test mode on or off from a CI script or another test runner. They also turn test mode off after a crashed test run leaves it on.
+
+```bash
+drush testmode:enable     # Turn test mode on
+drush testmode:disable    # Turn test mode off
+drush testmode:status     # Show the mode, the views and the patterns
+```
+
+`testmode:enable` and `testmode:disable` clear the cached views, as the settings page does. When test mode is already in the requested state, the command exits with code 0 and says so.
+
+`testmode:status` prints a table. To print JSON with the lists as arrays, or only the mode, add a Drush output option:
+
+```bash
+drush testmode:status --format=json
+drush testmode:status --field=mode
+```
 
 ## Additional requirements
 
