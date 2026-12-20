@@ -61,9 +61,9 @@ class TestmodeViewsHooks {
     // items in SQL first.
     $item_ids = $this->patternFilter->searchApiItemIds($type);
 
-    // Show no results when no item matches or when more than
-    // PatternFilter::SEARCH_API_MAX_ITEMS items match. The query is aborted
-    // without a message, because Search API displays it to every visitor.
+    // Show no results when no item matches or when more items match than the
+    // 'search_api_max_items' setting allows. The query is aborted without a
+    // message, because Search API displays it to every visitor.
     if ($item_ids === NULL || $item_ids === []) {
       $query->abort();
 

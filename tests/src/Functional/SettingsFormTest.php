@@ -39,6 +39,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     $this->assertSession()->fieldValueEquals('pattern_node', '[TEST%');
     $this->assertSession()->fieldValueEquals('pattern_term', '[TEST%');
     $this->assertSession()->fieldValueEquals('pattern_user', '%example%');
+    $this->assertSession()->fieldValueEquals('search_api_max_items', '1000');
   }
 
   /**
@@ -65,7 +66,10 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
       'pattern_node' => Testmode::arrayToMultiline(['pn1', 'pn2']),
       'pattern_term' => Testmode::arrayToMultiline(['pt1', 'pt2']),
       'pattern_user' => Testmode::arrayToMultiline(['pu1', 'pu2']),
+      'search_api_max_items' => '50',
     ], 'Save configuration');
+
+    $this->assertSession()->fieldValueEquals('search_api_max_items', '50');
 
     $this->assertSession()->fieldValueEquals('views_node', Testmode::arrayToMultiline([
       'vn1',

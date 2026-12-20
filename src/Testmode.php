@@ -318,6 +318,42 @@ class Testmode {
   }
 
   /**
+   * Get the Search API item limit.
+   *
+   * A Search API view shows no items when its patterns match more items than
+   * this limit.
+   *
+   * @return int
+   *   The limit. 1000 when the setting is missing or is not a positive
+   *   integer.
+   */
+  public function getSearchApiMaxItems(): int {
+    $value = $this->configFactory->get('testmode.settings')->get('search_api_max_items');
+
+    return is_int($value) && $value > 0 ? $value : 1000;
+  }
+
+  /**
+   * Set the Search API item limit.
+   *
+   * @param int $value
+   *   The limit, 1 or more.
+   *
+   * @return \Drupal\testmode\Testmode
+   *   Current class instance.
+   *
+   * @throws \InvalidArgumentException
+   *   When the value is less than 1.
+   */
+  public function setSearchApiMaxItems(int $value): Testmode {
+    if ($value < 1) {
+      throw new \InvalidArgumentException(sprintf('The Search API item limit must be 1 or more, %d given.', $value));
+    }
+
+    return $this->saveSetting('search_api_max_items', $value);
+  }
+
+  /**
    * Gets a list setting.
    *
    * @param string $key

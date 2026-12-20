@@ -30,6 +30,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->testmode->setNodePatterns(['[TEST%', '[QA%']);
     $this->testmode->setTermPatterns(['[TERM%']);
     $this->testmode->setUserPatterns(['%@example.com']);
+    $this->testmode->setSearchApiMaxItems(50);
     $this->testmode->enableTestMode();
 
     $form = $this->container->get('form_builder')->getForm(SettingsForm::class);
@@ -40,6 +41,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame('term_view', $form['lists']['views_term']['#default_value']);
     $this->assertSame('user_admin_people', $form['lists']['views_user']['#default_value']);
     $this->assertFalse($form['lists']['list_term']['#default_value']);
+    $this->assertSame(50, $form['lists']['search_api_max_items']['#default_value']);
     $this->assertSame('[TEST%' . PHP_EOL . '[QA%', $form['patterns']['pattern_node']['#default_value']);
     $this->assertSame('[TERM%', $form['patterns']['pattern_term']['#default_value']);
     $this->assertSame('%@example.com', $form['patterns']['pattern_user']['#default_value']);
@@ -87,6 +89,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
           'views_term' => 'term_view',
           'views_user' => "  user_admin_people  \n\n",
           'list_term' => 1,
+          'search_api_max_items' => '50',
           'pattern_node' => "[TEST%\n[QA%",
           'pattern_term' => '[TERM%',
           'pattern_user' => '%@example.com',
@@ -97,6 +100,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
           'getTermViews' => ['term_view'],
           'getUserViews' => ['user_admin_people'],
           'getListTerm' => TRUE,
+          'getSearchApiMaxItems' => 50,
           'getNodePatterns' => ['[TEST%', '[QA%'],
           'getTermPatterns' => ['[TERM%'],
           'getUserPatterns' => ['%@example.com'],
@@ -111,6 +115,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
           // A programmatic submission unchecks a checkbox with NULL; any other
           // value checks it.
           'list_term' => NULL,
+          'search_api_max_items' => '1',
           'pattern_node' => '',
           'pattern_term' => '',
           'pattern_user' => '',
@@ -121,6 +126,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
           'getTermViews' => [],
           'getUserViews' => [],
           'getListTerm' => FALSE,
+          'getSearchApiMaxItems' => 1,
           'getNodePatterns' => [],
           'getTermPatterns' => [],
           'getUserPatterns' => [],
@@ -147,6 +153,19 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame([], $this->testmode->getNodePatterns());
     $this->assertSame([], $this->testmode->getTermPatterns());
     $this->assertSame([], $this->testmode->getUserPatterns());
+    $this->assertSame(1000, $this->testmode->getSearchApiMaxItems());
+  }
+
+  /**
+   * Tests that the form rejects a Search API item limit below 1.
+   */
+  public function testSubmitFormRejectsZeroLimit(): void {
+    $form_state = (new FormState())->setValues(['mode' => '0', 'search_api_max_items' => '0', 'op' => 'Save configuration']);
+
+    $this->container->get('form_builder')->submitForm(SettingsForm::class, $form_state);
+
+    $this->assertArrayHasKey('search_api_max_items', $form_state->getErrors());
+    $this->assertSame(1000, $this->testmode->getSearchApiMaxItems());
   }
 
 }

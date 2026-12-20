@@ -124,6 +124,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
       'setNodePatterns' => ['[QA%'],
       'setTermPatterns' => ['[QA%'],
       'setUserPatterns' => ['%@qa.test'],
+      'setSearchApiMaxItems' => 50,
     ];
 
     $cases = [];
@@ -157,6 +158,77 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $this->assertSame(['[TEST%'], $this->testmode->getNodePatterns());
     $this->assertSame(['[TEST%'], $this->testmode->getTermPatterns());
     $this->assertSame(['%example%'], $this->testmode->getUserPatterns());
+    $this->assertSame(1000, $this->testmode->getSearchApiMaxItems());
+  }
+
+  /**
+   * Tests the Search API item limit that the getter returns.
+   *
+   * @param mixed $stored
+   *   The value stored in the 'search_api_max_items' setting.
+   * @param int $expected
+   *   The expected limit.
+   */
+  #[DataProvider('dataProviderGetSearchApiMaxItems')]
+  public function testGetSearchApiMaxItems(mixed $stored, int $expected): void {
+    $this->config('testmode.settings')->set('search_api_max_items', $stored)->save();
+
+    $this->assertSame($expected, $this->testmode->getSearchApiMaxItems());
+  }
+
+  /**
+   * Data provider for testGetSearchApiMaxItems().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderGetSearchApiMaxItems(): array {
+    return [
+      'stored limit' => [50, 50],
+      'missing' => [NULL, 1000],
+      'zero' => [0, 1000],
+    ];
+  }
+
+  /**
+   * Tests that a Search API item limit below 1 is rejected.
+   */
+  public function testSetSearchApiMaxItemsRejectsZero(): void {
+    $this->expectException(\InvalidArgumentException::class);
+    $this->expectExceptionMessage('The Search API item limit must be 1 or more, 0 given.');
+
+    $this->testmode->setSearchApiMaxItems(0);
+  }
+
+  /**
+   * Tests that the post update adds a missing Search API item limit only.
+   *
+   * @param int|null $stored
+   *   The stored limit, NULL when the setting is missing.
+   * @param int $expected
+   *   The expected limit after the post update.
+   */
+  #[DataProvider('dataProviderPostUpdateSearchApiMaxItems')]
+  public function testPostUpdateSearchApiMaxItems(?int $stored, int $expected): void {
+    $this->config('testmode.settings')->set('search_api_max_items', $stored)->save();
+
+    $this->container->get('module_handler')->loadInclude('testmode', 'php', 'testmode.post_update');
+    testmode_post_update_search_api_max_items();
+
+    $this->assertSame($expected, $this->config('testmode.settings')->get('search_api_max_items'));
+  }
+
+  /**
+   * Data provider for testPostUpdateSearchApiMaxItems().
+   *
+   * @return array<string, array<int, int|null>>
+   *   Test cases.
+   */
+  public static function dataProviderPostUpdateSearchApiMaxItems(): array {
+    return [
+      'missing' => [NULL, 1000],
+      'already set' => [50, 50],
+    ];
   }
 
   /**

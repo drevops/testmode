@@ -174,48 +174,32 @@ class PatternFilterTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests the limit of the Search API item IDs.
+   * Tests the Search API item limit.
    *
-   * @param int $extra
-   *   Number of matching users to create, in addition to the 2 matching users
-   *   from setUp().
-   * @param int|null $expected_count
-   *   The expected number of item IDs, NULL when no list is expected.
+   * @param int $limit
+   *   The Search API item limit. 2 users from setUp() match the pattern.
+   * @param string[]|null $expected
+   *   The expected item IDs, NULL when no list is expected.
    */
   #[DataProvider('dataProviderSearchApiItemIdsLimit')]
-  public function testSearchApiItemIdsLimit(int $extra, ?int $expected_count): void {
-    $insert = $this->container->get('database')->insert('users_field_data')->fields(['uid', 'langcode', 'preferred_langcode', 'name', 'mail', 'status', 'created', 'changed', 'access', 'login', 'default_langcode']);
-
-    for ($uid = 100; $uid < 100 + $extra; $uid++) {
-      $insert->values([$uid, 'en', 'en', 'qa' . $uid, sprintf('qa%d@example.com', $uid), 1, 0, 0, 0, 0, 1]);
-    }
-
-    $insert->execute();
-
+  public function testSearchApiItemIdsLimit(int $limit, ?array $expected): void {
     $this->testmode->setUserPatterns(['%@example.com']);
+    $this->testmode->setSearchApiMaxItems($limit);
 
-    $item_ids = $this->patternFilter->searchApiItemIds('user');
-
-    if ($expected_count === NULL) {
-      $this->assertNull($item_ids);
-
-      return;
-    }
-
-    $this->assertIsArray($item_ids);
-    $this->assertCount($expected_count, $item_ids);
+    $this->assertSame($expected, $this->patternFilter->searchApiItemIds('user'));
   }
 
   /**
    * Data provider for testSearchApiItemIdsLimit().
    *
-   * @return array<string, array<int, int|null>>
+   * @return array<string, array<int, mixed>>
    *   Test cases.
    */
   public static function dataProviderSearchApiItemIdsLimit(): array {
     return [
-      'at the limit' => [PatternFilter::SEARCH_API_MAX_ITEMS - 2, PatternFilter::SEARCH_API_MAX_ITEMS],
-      'over the limit' => [PatternFilter::SEARCH_API_MAX_ITEMS - 1, NULL],
+      'under the limit' => [3, ['entity:user/1:en', 'entity:user/3:en']],
+      'at the limit' => [2, ['entity:user/1:en', 'entity:user/3:en']],
+      'over the limit' => [1, NULL],
     ];
   }
 

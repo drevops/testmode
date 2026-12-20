@@ -43,14 +43,6 @@ class PatternFilter {
     ],
   ];
 
-  /**
-   * Maximum number of item IDs that searchApiItemIds() returns.
-   *
-   * All IDs are sent to the Search API backend in 1 IN condition, and some
-   * backends limit the number of values in a condition.
-   */
-  public const SEARCH_API_MAX_ITEMS = 1000;
-
   public function __construct(
     protected Testmode $testmode,
     protected Connection $database,
@@ -165,8 +157,12 @@ class PatternFilter {
    * @return string[]|null
    *   Item IDs in the format of the Search API entity datasource:
    *   '<datasource ID>/<entity ID>:<langcode>'. Empty when the type has no
-   *   patterns or no entity matches. NULL when more than
-   *   self::SEARCH_API_MAX_ITEMS items match.
+   *   patterns or no entity matches. NULL when more items match than the
+   *   Search API item limit allows. All IDs are sent to the Search API backend
+   *   in 1 IN condition, and some backends limit the number of values in a
+   *   condition.
+   *
+   * @see \Drupal\testmode\Testmode::getSearchApiMaxItems()
    */
   public function searchApiItemIds(string $type): ?array {
     $patterns = $this->patterns($type);
@@ -183,16 +179,17 @@ class PatternFilter {
     $query->condition($this->likeGroup($query, 'e.' . $definition['column'], $patterns));
     $query->orderBy('e.' . $definition['id']);
     $query->orderBy('e.langcode');
-    // Fetch 1 row more than the limit to detect when more than
-    // self::SEARCH_API_MAX_ITEMS items match.
-    $query->range(0, self::SEARCH_API_MAX_ITEMS + 1);
+    $limit = $this->testmode->getSearchApiMaxItems();
+    // Fetch 1 row more than the limit to detect when more items match than
+    // the limit allows.
+    $query->range(0, $limit + 1);
 
     $item_ids = [];
     foreach ($query->execute() ?? [] as $row) {
       $item_ids[] = sprintf('%s/%s:%s', $definition['datasource_id'], $row->id, $row->langcode);
     }
 
-    return count($item_ids) > self::SEARCH_API_MAX_ITEMS ? NULL : $item_ids;
+    return count($item_ids) > $limit ? NULL : $item_ids;
   }
 
   /**

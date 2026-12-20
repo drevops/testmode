@@ -10,3 +10,4 @@ pattern_term:
   - '[TEST%'
 pattern_user:
   - '%example%'
+search_api_max_items: 1000
