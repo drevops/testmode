@@ -16,19 +16,14 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Reports whether test mode is on, with the configured views and patterns.
+ * Reports whether test mode is on, with the views and patterns of each type.
  */
 #[AsCommand(name: self::NAME, description: 'Show whether test mode is on, with the views and patterns it filters by.')]
 #[CLI\Formatter(returnType: PropertyList::class, defaultFormatter: 'table')]
 #[CLI\FieldLabels(labels: [
   'mode' => 'Test mode',
-  'views_node' => 'Node views',
-  'views_term' => 'Term views',
   'list_term' => 'Terms overview',
-  'views_user' => 'User views',
-  'pattern_node' => 'Node title patterns',
-  'pattern_term' => 'Term name patterns',
-  'pattern_user' => 'User mail patterns',
+  'entity_types' => 'Entity types',
 ])]
 final class TestmodeStatusCommand extends Command {
 
@@ -66,19 +61,25 @@ final class TestmodeStatusCommand extends Command {
    * Builds the status of test mode.
    *
    * @return \Consolidation\OutputFormatters\StructuredData\PropertyList
-   *   The mode, the list settings and the patterns.
+   *   The mode, the terms overview flag and, under 'entity_types', the views,
+   *   patterns and field of each entity type, keyed by entity type ID.
    */
   protected function status(): PropertyList {
-    $status = new PropertyList([
+    $data = [
       'mode' => $this->testmode->isTestMode() ? 'enabled' : 'disabled',
-      'views_node' => $this->testmode->getNodeViews(),
-      'views_term' => $this->testmode->getTermViews(),
       'list_term' => $this->testmode->getListTerm(),
-      'views_user' => $this->testmode->getUserViews(),
-      'pattern_node' => $this->testmode->getNodePatterns(),
-      'pattern_term' => $this->testmode->getTermPatterns(),
-      'pattern_user' => $this->testmode->getUserPatterns(),
-    ]);
+    ];
+
+    $data['entity_types'] = [];
+    foreach ($this->testmode->getEntityTypeIds() as $entity_type_id) {
+      $data['entity_types'][$entity_type_id] = [
+        'views' => $this->testmode->getViews($entity_type_id),
+        'patterns' => $this->testmode->getPatterns($entity_type_id),
+        'field' => $this->testmode->getField($entity_type_id),
+      ];
+    }
+
+    $status = new PropertyList($data);
 
     // Applies to the table, CSV and list formats only, so JSON and YAML keep
     // the lists and the boolean.
@@ -96,15 +97,33 @@ final class TestmodeStatusCommand extends Command {
    *   The value.
    *
    * @return mixed
-   *   A list as comma-separated values, a boolean as 'yes' or 'no', or any
+   *   The entity types as 1 line each, a boolean as 'yes' or 'no', or any
    *   other value unchanged.
    */
   protected static function renderCell(mixed $key, mixed $value): mixed {
     return match (TRUE) {
-      is_array($value) => implode(', ', $value),
+      is_array($value) => implode(PHP_EOL, array_map(self::renderEntityType(...), array_keys($value), $value)),
       is_bool($value) => $value ? 'yes' : 'no',
       default => $value,
     };
+  }
+
+  /**
+   * Renders the settings of an entity type as text.
+   *
+   * @param int|string $entity_type_id
+   *   The entity type ID.
+   * @param array<string, mixed> $value
+   *   The views, patterns and field of the entity type.
+   *
+   * @return string
+   *   The settings as '<id>: views: ...; patterns: ...; field: ...', with
+   *   'label' for an empty field.
+   */
+  protected static function renderEntityType(int|string $entity_type_id, array $value): string {
+    $field = $value['field'] ?? '';
+
+    return sprintf('%s: views: %s; patterns: %s; field: %s', $entity_type_id, implode(', ', $value['views'] ?? []), implode(', ', $value['patterns'] ?? []), $field === '' ? 'label' : $field);
   }
 
 }

@@ -11,6 +11,9 @@ use Drupal\Core\State\StateInterface;
 /**
  * Stores the test mode flag and the settings of the pattern filters.
  *
+ * The 'entity_types' setting holds the views, patterns and matched field of
+ * each entity type, keyed by entity type ID.
+ *
  * @package Drupal\testmode
  */
 class Testmode {
@@ -19,18 +22,6 @@ class Testmode {
    * Cache tag of every view that test mode can filter.
    */
   public const CACHE_VIEWS = 'testmode:views';
-
-  /**
-   * The settings keys and the matched field of the built-in entity types.
-   *
-   * These types keep their own settings keys. The 'entity_types' setting
-   * holds every other entity type.
-   */
-  public const BUILT_IN_ENTITY_TYPES = [
-    'node' => ['views' => 'views_node', 'patterns' => 'pattern_node', 'field' => 'title'],
-    'taxonomy_term' => ['views' => 'views_term', 'patterns' => 'pattern_term', 'field' => 'name'],
-    'user' => ['views' => 'views_user', 'patterns' => 'pattern_user', 'field' => 'mail'],
-  ];
 
   public function __construct(
     protected ConfigFactoryInterface $configFactory,
@@ -102,25 +93,6 @@ class Testmode {
     return $this;
   }
 
-  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
-
-  /**
-   * Invalidate caches.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   *
-   * @deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use
-   *   \Drupal\testmode\Testmode::invalidateCaches() instead.
-   */
-  public function invalidateCahes(): Testmode {
-    @trigger_error('Testmode::invalidateCahes() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::invalidateCaches() instead.', E_USER_DEPRECATED);
-
-    return $this->invalidateCaches();
-  }
-
-  // phpcs:enable
-
   /**
    * Check if test mode is enabled.
    *
@@ -147,52 +119,6 @@ class Testmode {
   }
 
   /**
-   * Get node views machine names.
-   *
-   * @return string[]
-   *   Array of node views machine names.
-   */
-  public function getNodeViews(): array {
-    return $this->getViews('node');
-  }
-
-  /**
-   * Set node views machine names.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setNodeViews(array|string $value): Testmode {
-    return $this->setViews('node', $value);
-  }
-
-  /**
-   * Get term views machine names.
-   *
-   * @return string[]
-   *   Array of term views machine names.
-   */
-  public function getTermViews(): array {
-    return $this->getViews('taxonomy_term');
-  }
-
-  /**
-   * Set term views machine names.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setTermViews(array|string $value): Testmode {
-    return $this->setViews('taxonomy_term', $value);
-  }
-
-  /**
    * Get list term flag.
    *
    * @return bool
@@ -215,132 +141,16 @@ class Testmode {
     return $this->saveSetting('list_term', $value);
   }
 
-  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
-
-  /**
-   * Set list term flag.
-   *
-   * @param bool $value
-   *   Flag to set the value.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   *
-   * @deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use
-   *   \Drupal\testmode\Testmode::setListTerm() instead.
-   */
-  public function setTermsList(bool $value): Testmode {
-    @trigger_error('Testmode::setTermsList() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::setListTerm() instead.', E_USER_DEPRECATED);
-
-    return $this->setListTerm($value);
-  }
-
-  // phpcs:enable
-
-  /**
-   * Get user views machine names.
-   *
-   * @return string[]
-   *   Array of user views machine names.
-   */
-  public function getUserViews(): array {
-    return $this->getViews('user');
-  }
-
-  /**
-   * Set user views machine names.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setUserViews(array|string $value): Testmode {
-    return $this->setViews('user', $value);
-  }
-
-  /**
-   * Get node patterns.
-   *
-   * @return string[]
-   *   Array of node patterns.
-   */
-  public function getNodePatterns(): array {
-    return $this->getPatterns('node');
-  }
-
-  /**
-   * Set node patterns.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setNodePatterns(array|string $value): Testmode {
-    return $this->setPatterns('node', $value);
-  }
-
-  /**
-   * Get term patterns.
-   *
-   * @return string[]
-   *   Array of term patterns.
-   */
-  public function getTermPatterns(): array {
-    return $this->getPatterns('taxonomy_term');
-  }
-
-  /**
-   * Set term patterns.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setTermPatterns(array|string $value): Testmode {
-    return $this->setPatterns('taxonomy_term', $value);
-  }
-
-  /**
-   * Get user patterns.
-   *
-   * @return string[]
-   *   Array of user patterns.
-   */
-  public function getUserPatterns(): array {
-    return $this->getPatterns('user');
-  }
-
-  /**
-   * Set user patterns.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setUserPatterns(array|string $value): Testmode {
-    return $this->setPatterns('user', $value);
-  }
-
   /**
    * Gets the IDs of the entity types that have settings.
    *
    * @return string[]
-   *   The built-in entity types, then the entity types of the 'entity_types'
-   *   setting in their stored order.
+   *   The keys of the 'entity_types' setting, in their stored order.
    */
   public function getEntityTypeIds(): array {
     $entity_types = $this->configFactory->get('testmode.settings')->get('entity_types');
-    $ids = is_array($entity_types) ? array_map(strval(...), array_keys($entity_types)) : [];
 
-    return array_values(array_unique(array_merge(array_keys(self::BUILT_IN_ENTITY_TYPES), $ids)));
+    return is_array($entity_types) ? array_map(strval(...), array_keys($entity_types)) : [];
   }
 
   /**
@@ -409,10 +219,6 @@ class Testmode {
    *   The field name. Empty when the patterns match the label field.
    */
   public function getField(string $entity_type_id): string {
-    if (isset(self::BUILT_IN_ENTITY_TYPES[$entity_type_id])) {
-      return self::BUILT_IN_ENTITY_TYPES[$entity_type_id]['field'];
-    }
-
     $value = $this->configFactory->get('testmode.settings')->get(self::settingKey($entity_type_id, 'field'));
 
     return is_string($value) ? $value : '';
@@ -422,7 +228,7 @@ class Testmode {
    * Sets the field that the patterns of an entity type match.
    *
    * @param string $entity_type_id
-   *   The entity type ID. Built-in entity types match a fixed field.
+   *   The entity type ID.
    * @param string $field
    *   The field name. Empty to match the label field.
    *
@@ -430,10 +236,6 @@ class Testmode {
    *   Current class instance.
    */
   public function setField(string $entity_type_id, string $field): Testmode {
-    if (isset(self::BUILT_IN_ENTITY_TYPES[$entity_type_id])) {
-      throw new \InvalidArgumentException(sprintf('The field of the built-in entity type "%s" cannot be changed.', $entity_type_id));
-    }
-
     return $this->saveEntityTypeSetting($entity_type_id, 'field', trim($field));
   }
 
@@ -449,7 +251,7 @@ class Testmode {
    *   The key under 'testmode.settings'.
    */
   protected static function settingKey(string $entity_type_id, string $name): string {
-    return self::BUILT_IN_ENTITY_TYPES[$entity_type_id][$name] ?? sprintf('entity_types.%s.%s', $entity_type_id, $name);
+    return sprintf('entity_types.%s.%s', $entity_type_id, $name);
   }
 
   /**
@@ -468,10 +270,6 @@ class Testmode {
    *   Current class instance.
    */
   protected function saveEntityTypeSetting(string $entity_type_id, string $name, array|string $value): Testmode {
-    if (isset(self::BUILT_IN_ENTITY_TYPES[$entity_type_id])) {
-      return $this->saveSetting(self::settingKey($entity_type_id, $name), $value);
-    }
-
     // Entity type IDs are machine names, so a dot would address a nested key.
     if (!preg_match('/^[a-z0-9_]+$/', $entity_type_id)) {
       throw new \InvalidArgumentException(sprintf('The entity type ID "%s" is not a machine name.', $entity_type_id));

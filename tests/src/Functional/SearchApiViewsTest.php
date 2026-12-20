@@ -45,14 +45,14 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
       ->addItemsAll(Index::load('test_content_index'));
     $this->indexItems('test_content_index');
 
-    $this->testmode->setNodePatterns($this->patterns('node'));
+    $this->testmode->setPatterns('node', $this->patterns('node'));
 
     // Logging in bypasses the page cache.
     $account = $this->drupalCreateUser();
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    $this->testmode->setNodeViews('test_testmode_searchapi');
+    $this->testmode->setViews('node', 'test_testmode_searchapi');
 
     $this->drupalGet('/search');
     $this->submitForm([
@@ -70,7 +70,7 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
 
     $this->assertLabels($labels['matching'], $labels['other']);
 
-    $this->testmode->setNodePatterns(['[NONE%']);
+    $this->testmode->setPatterns('node', ['[NONE%']);
 
     $this->drupalGet('/search');
     $this->submitForm([

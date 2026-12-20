@@ -64,45 +64,9 @@ class SettingsForm extends ConfigFormBase {
       '#default_value' => $this->testmode->isTestMode() ? 1 : 0,
     ];
 
-    $form['lists'] = [
-      '#type' => 'details',
-      '#title' => $this->t('Lists'),
-      '#description' => $this->t('A list of Drupal views to apply the filtering to.'),
-      '#collapsible' => TRUE,
-      '#open' => TRUE,
-    ];
+    $form['entity_types'] = $this->buildEntityTypes();
 
-    $form['lists']['views_node'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Node'),
-      '#description' => $this->t('A list of node views. One view name per line.'),
-      '#rows' => '4',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getNodeViews()),
-    ];
-
-    $form['lists']['views_term'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Term'),
-      '#description' => $this->t('A list of terms views. One view name per line.'),
-      '#rows' => '4',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getTermViews()),
-    ];
-    $form['lists']['list_term'] = [
-      '#type' => 'checkbox',
-      '#title' => $this->t('Include Taxonomy Terms Overview'),
-      '#description' => $this->t('Core Taxonomy Terms Overview page does not use Views. Check this if filtering should apply to this page.'),
-      '#default_value' => $this->testmode->getListTerm(),
-    ];
-
-    $form['lists']['views_user'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('User'),
-      '#description' => $this->t('A list of user views. One view name per line.'),
-      '#rows' => '4',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getUserViews()),
-    ];
-
-    $form['lists']['search_api_max_items'] = [
+    $form['search_api_max_items'] = [
       '#type' => 'number',
       '#title' => $this->t('Maximum matching items for Search API views'),
       '#description' => $this->t('Search API cannot match the patterns, so Testmode finds the items that match them in the database and limits the search to the IDs of those items. The search still runs in Search API, with its keywords, filters and sorting. Testmode uses at most this many IDs, starting from the highest, which belong to the newest items.'),
@@ -111,6 +75,16 @@ class SettingsForm extends ConfigFormBase {
       '#default_value' => $this->testmode->getSearchApiMaxItems(),
     ];
 
+    return parent::buildForm($form, $form_state);
+  }
+
+  /**
+   * Builds the views, patterns and field of every entity type.
+   *
+   * @return array<string, mixed>
+   *   The form element.
+   */
+  protected function buildEntityTypes(): array {
     $like_doc_link = Link::fromTextAndUrl($this->t('MySQL LIKE'), Url::fromUri('https://dev.mysql.com/doc/refman/8.0/en/string-comparison-functions.html#operator_like'))->toString();
 
     $like_doc = '<ul>';
@@ -120,59 +94,15 @@ class SettingsForm extends ConfigFormBase {
     $like_doc .= '<li><code>\_</code> matches one <code>_</code> character.</li>';
     $like_doc .= '</ul>';
 
-    $form['patterns'] = [
+    $element = [
       '#type' => 'details',
-      '#title' => $this->t('Patterns'),
-      '#description' => $this->t('Patterns below are used to filter out content and have @like_doc_link syntax: @like_doc Content items that do not match these patterns will be filtered out.', [
+      '#title' => $this->t('Entity types'),
+      '#description' => $this->t('The views of each content entity type to apply the filtering to, with the patterns that test content matches. Patterns have @like_doc_link syntax: @like_doc In a listed view, items whose label, or the field set for their type, does not match a pattern are filtered out.', [
         '@like_doc_link' => $like_doc_link,
         '@like_doc' => new FormattableMarkup($like_doc, []),
       ]),
-      '#collapsible' => TRUE,
-      '#open' => TRUE ,
-    ];
-
-    $form['patterns']['pattern_node'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Node title'),
-      '#description' => $this->t('A list of node patterns. One pattern per line.'),
-      '#rows' => '3',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getNodePatterns()),
-    ];
-
-    $form['patterns']['pattern_term'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Term name'),
-      '#description' => $this->t('A list of term patterns. One pattern per line.'),
-      '#rows' => '3',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getTermPatterns()),
-    ];
-
-    $form['patterns']['pattern_user'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('User mail'),
-      '#description' => $this->t('A list of user mail patterns. One pattern per line.'),
-      '#rows' => '3',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getUserPatterns()),
-    ];
-
-    $form['entity_types'] = $this->buildEntityTypes();
-
-    return parent::buildForm($form, $form_state);
-  }
-
-  /**
-   * Builds the views, patterns and field of every other entity type.
-   *
-   * @return array<string, mixed>
-   *   The form element.
-   */
-  protected function buildEntityTypes(): array {
-    $element = [
-      '#type' => 'details',
-      '#title' => $this->t('Other entity types'),
-      '#description' => $this->t('Views of other content entity types to apply the filtering to, with the patterns of each type. The patterns match the label of an entity, or the field that is set for its type.'),
       '#tree' => TRUE,
-      '#open' => FALSE,
+      '#open' => TRUE,
       '#access' => FALSE,
     ];
 
@@ -180,15 +110,13 @@ class SettingsForm extends ConfigFormBase {
       $views = $this->testmode->getViews($entity_type_id);
       $patterns = $this->testmode->getPatterns($entity_type_id);
       $field = $this->testmode->getField($entity_type_id);
-      $configured = $views !== [] || $patterns !== [] || $field !== '';
 
       $element['#access'] = TRUE;
-      $element['#open'] = $element['#open'] || $configured;
 
       $element[$entity_type_id] = [
         '#type' => 'details',
         '#title' => $this->t('@label (@id)', ['@label' => $entity_type->getLabel(), '@id' => $entity_type_id]),
-        '#open' => $configured,
+        '#open' => $views !== [] || $patterns !== [] || $field !== '',
       ];
 
       $element[$entity_type_id]['views'] = [
@@ -215,6 +143,19 @@ class SettingsForm extends ConfigFormBase {
           : $this->t('The machine name of the base field that the patterns match. The entity type has no label field, so the patterns need a field to match.'),
         '#default_value' => $field,
         '#size' => 32,
+      ];
+
+      if ($entity_type_id !== 'taxonomy_term') {
+        continue;
+      }
+
+      // The term overview is not a view, so its flag is a setting of its own.
+      $element[$entity_type_id]['list_term'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Include Taxonomy Terms Overview'),
+        '#description' => $this->t('Core Taxonomy Terms Overview page does not use Views. Check this if filtering should apply to this page.'),
+        '#default_value' => $this->testmode->getListTerm(),
+        '#parents' => ['list_term'],
       ];
     }
 
@@ -252,14 +193,8 @@ class SettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     parent::submitForm($form, $form_state);
 
-    $this->testmode->setNodeViews((string) $form_state->getValue('views_node'));
-    $this->testmode->setTermViews((string) $form_state->getValue('views_term'));
     $this->testmode->setListTerm((bool) $form_state->getValue('list_term'));
-    $this->testmode->setUserViews((string) $form_state->getValue('views_user'));
     $this->testmode->setSearchApiMaxItems((int) ($form_state->getValue('search_api_max_items') ?? $this->testmode->getSearchApiMaxItems()));
-    $this->testmode->setNodePatterns((string) $form_state->getValue('pattern_node'));
-    $this->testmode->setTermPatterns((string) $form_state->getValue('pattern_term'));
-    $this->testmode->setUserPatterns((string) $form_state->getValue('pattern_user'));
 
     foreach (array_keys($this->entityTypes()) as $entity_type_id) {
       $values = $this->entityTypeValues($form_state, $entity_type_id);
@@ -280,15 +215,13 @@ class SettingsForm extends ConfigFormBase {
    * Gets the content entity types that the form configures.
    *
    * @return array<string, \Drupal\Core\Entity\ContentEntityTypeInterface>
-   *   The content entity types stored in SQL tables, apart from the built-in
-   *   ones, sorted by label and keyed by ID.
+   *   The content entity types stored in SQL tables, sorted by label and keyed
+   *   by ID.
    */
   protected function entityTypes(): array {
     $entity_types = array_filter(
       $this->entityTypeManager->getDefinitions(),
-      static fn(EntityTypeInterface $entity_type): bool => $entity_type instanceof ContentEntityTypeInterface
-        && !isset(Testmode::BUILT_IN_ENTITY_TYPES[$entity_type->id()])
-        && is_subclass_of($entity_type->getStorageClass(), SqlEntityStorageInterface::class),
+      static fn(EntityTypeInterface $entity_type): bool => $entity_type instanceof ContentEntityTypeInterface && is_subclass_of($entity_type->getStorageClass(), SqlEntityStorageInterface::class),
     );
 
     uasort($entity_types, static fn(ContentEntityTypeInterface $a, ContentEntityTypeInterface $b): int => strnatcasecmp((string) $a->getLabel(), (string) $b->getLabel()));

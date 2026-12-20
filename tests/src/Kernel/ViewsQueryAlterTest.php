@@ -187,8 +187,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     Node::create(['type' => 'article', 'title' => '[TEST] Draft', 'status' => 0])->save();
     Node::create(['type' => 'article', 'title' => 'Published', 'status' => 1])->save();
 
-    $this->testmode->setNodeViews(['test_testmode_node']);
-    $this->testmode->setNodePatterns(['[TEST%']);
+    $this->testmode->setViews('node', ['test_testmode_node']);
+    $this->testmode->setPatterns('node', ['[TEST%']);
 
     $this->assertSame(['Published', '[TEST] Published'], $this->executeView('test_testmode_node', 'node'), 'The view filters apply without test mode.');
 
@@ -212,8 +212,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     Node::create(['type' => 'article', 'title' => '[TEST] Article'])->save();
     Node::create(['type' => 'article', 'title' => 'Article'])->save();
 
-    $this->testmode->setNodeViews(['test_testmode_node']);
-    $this->testmode->setNodePatterns(['[TEST%']);
+    $this->testmode->setViews('node', ['test_testmode_node']);
+    $this->testmode->setPatterns('node', ['[TEST%']);
 
     $this->assertSame(['Article', '[TEST] Article'], $this->executeView('test_testmode_node', 'node'), 'The view lists every item before test mode is enabled.');
 
@@ -233,8 +233,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
     Node::create(['type' => 'article', 'title' => '[TEST] Article'])->save();
     Node::create(['type' => 'article', 'title' => 'Article'])->save();
 
-    $this->testmode->setNodeViews(['test_testmode_node']);
-    $this->testmode->setNodePatterns([]);
+    $this->testmode->setViews('node', ['test_testmode_node']);
+    $this->testmode->setPatterns('node', []);
     $this->testmode->enableTestMode();
 
     $this->assertSame(['Article', '[TEST] Article'], $this->executeView('test_testmode_node', 'node'));
@@ -268,7 +268,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    * Tests that a query from another query plugin is left as it is.
    */
   public function testOtherQueryPluginIgnored(): void {
-    $this->testmode->setNodeViews(['other_view']);
+    $this->testmode->setViews('node', ['other_view']);
     $this->testmode->enableTestMode();
 
     $view = $this->createMock(ViewExecutable::class);
@@ -292,8 +292,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
       $this->createEntity('user', $mail);
     }
 
-    $this->testmode->setNodeViews(['test_testmode_user']);
-    $this->testmode->setNodePatterns(['[TEST%']);
+    $this->testmode->setViews('node', ['test_testmode_user']);
+    $this->testmode->setPatterns('node', ['[TEST%']);
     $this->testmode->enableTestMode();
 
     $this->assertSame(['editor@site.test', 'qa@example.com'], $this->executeView('test_testmode_user', 'user'));

@@ -25,76 +25,97 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
   protected static $modules = ['testmode', 'entity_test'];
 
   /**
-   * Test that setting form works correctly.
+   * Tests that the form shows the installed settings.
    */
   public function testSettingsFormDefaults(): void {
     $this->drupalLoginAdmin();
 
     $this->drupalGet('/admin/config/development/testmode');
     $this->assertSession()->fieldValueEquals('mode', '0');
-    $this->assertSession()->fieldValueEquals('views_node', 'content');
-    $this->assertSession()->fieldValueEquals('views_term', '');
+    $this->assertSession()->pageTextContains('Entity types');
+    $this->assertSession()->pageTextContains('Content (node)');
+    $this->assertSession()->fieldValueEquals('entity_types[node][views]', 'content');
+    $this->assertSession()->fieldValueEquals('entity_types[node][patterns]', '[TEST%');
+    $this->assertSession()->fieldValueEquals('entity_types[node][field]', '');
+    $this->assertSession()->fieldValueEquals('entity_types[taxonomy_term][views]', '');
+    $this->assertSession()->fieldValueEquals('entity_types[taxonomy_term][patterns]', '[TEST%');
     $this->assertSession()->fieldValueEquals('list_term', '1');
-    $this->assertSession()->fieldValueEquals('views_user', 'user_admin_people');
-    $this->assertSession()->fieldValueEquals('pattern_node', '[TEST%');
-    $this->assertSession()->fieldValueEquals('pattern_term', '[TEST%');
-    $this->assertSession()->fieldValueEquals('pattern_user', '%example%');
+    $this->assertSession()->fieldValueEquals('entity_types[user][views]', 'user_admin_people');
+    $this->assertSession()->fieldValueEquals('entity_types[user][patterns]', '%example%');
+    $this->assertSession()->fieldValueEquals('entity_types[user][field]', 'mail');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test][views]', '');
     $this->assertSession()->fieldValueEquals('search_api_max_items', '100');
   }
 
   /**
-   * Test that setting form can be submitted correctly.
+   * Tests that a submission saves the settings of every entity type.
    */
   public function testSettingsFormSubmit(): void {
     $this->drupalLoginAdmin();
 
     $this->drupalGet('/admin/config/development/testmode');
-    $this->assertSession()->fieldValueEquals('mode', '0');
-    $this->assertSession()->fieldValueEquals('views_node', 'content');
-    $this->assertSession()->fieldValueEquals('views_term', '');
-    $this->assertSession()->fieldValueEquals('list_term', '1');
-    $this->assertSession()->fieldValueEquals('views_user', 'user_admin_people');
-    $this->assertSession()->fieldValueEquals('pattern_node', '[TEST%');
-    $this->assertSession()->fieldValueEquals('pattern_term', '[TEST%');
-    $this->assertSession()->fieldValueEquals('pattern_user', '%example%');
-    $this->drupalGet('/admin/config/development/testmode');
 
     $this->submitForm([
-      'views_node' => Testmode::arrayToMultiline(['vn1', 'vn2']),
-      'views_term' => Testmode::arrayToMultiline(['vt1', 'vt2']),
-      'views_user' => Testmode::arrayToMultiline(['vu1', 'vu2']),
-      'pattern_node' => Testmode::arrayToMultiline(['pn1', 'pn2']),
-      'pattern_term' => Testmode::arrayToMultiline(['pt1', 'pt2']),
-      'pattern_user' => Testmode::arrayToMultiline(['pu1', 'pu2']),
+      'entity_types[node][views]' => Testmode::arrayToMultiline(['vn1', 'vn2']),
+      'entity_types[node][patterns]' => Testmode::arrayToMultiline(['pn1', 'pn2']),
+      'entity_types[taxonomy_term][views]' => Testmode::arrayToMultiline(['vt1', 'vt2']),
+      'entity_types[taxonomy_term][patterns]' => Testmode::arrayToMultiline(['pt1', 'pt2']),
+      'list_term' => FALSE,
+      'entity_types[user][views]' => Testmode::arrayToMultiline(['vu1', 'vu2']),
+      'entity_types[user][patterns]' => Testmode::arrayToMultiline(['pu1', 'pu2']),
+      'entity_types[user][field]' => 'name',
+      'entity_types[entity_test][views]' => Testmode::arrayToMultiline(['ve1', 've2']),
+      'entity_types[entity_test][patterns]' => Testmode::arrayToMultiline(['pe1', 'pe2']),
       'search_api_max_items' => '50',
     ], 'Save configuration');
 
-    $this->assertSession()->fieldValueEquals('search_api_max_items', '50');
+    $this->assertSession()->pageTextContains('The configuration options have been saved.');
 
-    $this->assertSession()->fieldValueEquals('views_node', Testmode::arrayToMultiline([
-      'vn1',
-      'vn2',
-    ]));
-    $this->assertSession()->fieldValueEquals('views_term', Testmode::arrayToMultiline([
-      'vt1',
-      'vt2',
-    ]));
-    $this->assertSession()->fieldValueEquals('views_user', Testmode::arrayToMultiline([
-      'vu1',
-      'vu2',
-    ]));
-    $this->assertSession()->fieldValueEquals('pattern_node', Testmode::arrayToMultiline([
-      'pn1',
-      'pn2',
-    ]));
-    $this->assertSession()->fieldValueEquals('pattern_term', Testmode::arrayToMultiline([
-      'pt1',
-      'pt2',
-    ]));
-    $this->assertSession()->fieldValueEquals('pattern_user', Testmode::arrayToMultiline([
-      'pu1',
-      'pu2',
-    ]));
+    $expected = [
+      'entity_types[node][views]' => ['vn1', 'vn2'],
+      'entity_types[node][patterns]' => ['pn1', 'pn2'],
+      'entity_types[taxonomy_term][views]' => ['vt1', 'vt2'],
+      'entity_types[taxonomy_term][patterns]' => ['pt1', 'pt2'],
+      'entity_types[user][views]' => ['vu1', 'vu2'],
+      'entity_types[user][patterns]' => ['pu1', 'pu2'],
+      'entity_types[entity_test][views]' => ['ve1', 've2'],
+      'entity_types[entity_test][patterns]' => ['pe1', 'pe2'],
+    ];
+    foreach ($expected as $field => $lines) {
+      $this->assertSession()->fieldValueEquals($field, Testmode::arrayToMultiline($lines));
+    }
+
+    $this->assertSession()->fieldValueEquals('entity_types[user][field]', 'name');
+    $this->assertSession()->fieldValueEquals('search_api_max_items', '50');
+    $this->assertSession()->checkboxNotChecked('list_term');
+    $this->assertSame(['vn1', 'vn2'], $this->testmode->getViews('node'));
+    $this->assertSame('name', $this->testmode->getField('user'));
+    $this->assertFalse($this->testmode->getListTerm());
+  }
+
+  /**
+   * Tests that a field the patterns cannot match is reported.
+   */
+  public function testSettingsFormValidation(): void {
+    $this->drupalLoginAdmin();
+
+    $this->drupalGet('/admin/config/development/testmode');
+
+    $this->submitForm([
+      'entity_types[entity_test_no_label][views]' => 'no_label_view',
+    ], 'Save configuration');
+
+    $this->assertSession()->pageTextContains('The views of Entity Test without label cannot be filtered: The entity type "entity_test_no_label" has no label field, so it needs a field to match.');
+    $this->assertSame([], $this->testmode->getViews('entity_test_no_label'));
+
+    $this->submitForm([
+      'entity_types[entity_test_no_label][views]' => 'no_label_view',
+      'entity_types[entity_test_no_label][field]' => 'name',
+    ], 'Save configuration');
+
+    $this->assertSession()->pageTextContains('The configuration options have been saved.');
+    $this->assertSession()->fieldValueEquals('entity_types[entity_test_no_label][field]', 'name');
+    $this->assertSame(['no_label_view'], $this->testmode->getViews('entity_test_no_label'));
   }
 
   /**
@@ -120,43 +141,6 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     ], 'Save configuration');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled');
     $this->assertSession()->pageTextNotContains('Test mode is enabled');
-  }
-
-  /**
-   * Tests the settings of the other entity types.
-   */
-  public function testEntityTypesSubmit(): void {
-    $this->drupalLoginAdmin();
-
-    $this->drupalGet('/admin/config/development/testmode');
-    $this->assertSession()->pageTextContains('Other entity types');
-    $this->assertSession()->pageTextContains('Test entity (entity_test)');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test][views]', '');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test][patterns]', '');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test][field]', '');
-    $this->assertSession()->fieldNotExists('entity_types[user][views]');
-
-    $this->submitForm([
-      'entity_types[entity_test_no_label][views]' => 'no_label_view',
-    ], 'Save configuration');
-
-    $this->assertSession()->pageTextContains('The views of Entity Test without label cannot be filtered: The entity type "entity_test_no_label" has no label field, so it needs a field to match.');
-    $this->assertSame([], $this->testmode->getViews('entity_test_no_label'));
-
-    $this->submitForm([
-      'entity_types[entity_test][views]' => Testmode::arrayToMultiline(['ve1', 've2']),
-      'entity_types[entity_test][patterns]' => Testmode::arrayToMultiline(['pe1', 'pe2']),
-      'entity_types[entity_test_no_label][views]' => 'no_label_view',
-      'entity_types[entity_test_no_label][field]' => 'name',
-    ], 'Save configuration');
-
-    $this->assertSession()->pageTextContains('The configuration options have been saved.');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test][views]', Testmode::arrayToMultiline(['ve1', 've2']));
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test][patterns]', Testmode::arrayToMultiline(['pe1', 'pe2']));
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test_no_label][views]', 'no_label_view');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test_no_label][field]', 'name');
-    $this->assertSame(['ve1', 've2'], $this->testmode->getViews('entity_test'));
-    $this->assertSame('name', $this->testmode->getField('entity_test_no_label'));
   }
 
 }

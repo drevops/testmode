@@ -40,7 +40,7 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
 
     $labels = $this->createEntities('term', 20);
 
-    $this->testmode->setTermPatterns($this->patterns('term'));
+    $this->testmode->setPatterns('taxonomy_term', $this->patterns('term'));
     $this->testmode->setListTerm($list_term);
 
     $this->drupalLoginAdmin();

@@ -100,61 +100,50 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
         [],
         [
           'mode' => 'disabled',
-          'views_node' => ['content'],
-          'views_term' => [],
           'list_term' => TRUE,
-          'views_user' => ['user_admin_people'],
-          'pattern_node' => ['[TEST%'],
-          'pattern_term' => ['[TEST%'],
-          'pattern_user' => ['%example%'],
+          'entity_types' => [
+            'node' => ['views' => ['content'], 'patterns' => ['[TEST%'], 'field' => ''],
+            'taxonomy_term' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => ''],
+            'user' => ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'field' => 'mail'],
+          ],
         ],
       ],
       'custom, enabled' => [
         TRUE,
         [
-          'views_node' => ['content', 'frontpage'],
-          'views_term' => ['taxonomy_term'],
           'list_term' => FALSE,
-          'views_user' => [],
-          'pattern_node' => ['[TEST%', '[OTHERTEST%'],
-          'pattern_term' => [],
-          'pattern_user' => ['%@example.com'],
+          'entity_types' => [
+            'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%'], 'field' => ''],
+            'media' => ['views' => ['media'], 'patterns' => [], 'field' => 'name'],
+          ],
         ],
         [
           'mode' => 'enabled',
-          'views_node' => ['content', 'frontpage'],
-          'views_term' => ['taxonomy_term'],
           'list_term' => FALSE,
-          'views_user' => [],
-          'pattern_node' => ['[TEST%', '[OTHERTEST%'],
-          'pattern_term' => [],
-          'pattern_user' => ['%@example.com'],
+          'entity_types' => [
+            'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%'], 'field' => ''],
+            'media' => ['views' => ['media'], 'patterns' => [], 'field' => 'name'],
+          ],
         ],
       ],
     ];
   }
 
   /**
-   * Tests that the status command renders the lists and the flag in a table.
+   * Tests that the status command renders the settings in a table.
    */
   public function testStatusCommandTable(): void {
     $this->testmode->enableTestMode();
-    $this->saveSettings([
-      'views_node' => ['content', 'frontpage'],
-      'views_term' => [],
-      'list_term' => FALSE,
-    ]);
+    $this->testmode->setListTerm(FALSE);
+    $this->testmode->setViews('node', ['content', 'frontpage']);
 
     $output = $this->runStatusCommand([])->getDisplay();
 
     $this->assertMatchesRegularExpression('/^\s*Test mode\s+enabled\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Node views\s+content, frontpage\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Term views\s*$/m', $output);
     $this->assertMatchesRegularExpression('/^\s*Terms overview\s+no\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*User views\s+user_admin_people\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Node title patterns\s+\[TEST%\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Term name patterns\s+\[TEST%\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*User mail patterns\s+%example%\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*Entity types\s+node: views: content, frontpage; patterns: \[TEST%; field: label\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*taxonomy_term: views: ; patterns: \[TEST%; field: label\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*user: views: user_admin_people; patterns: %example%; field: mail\s*$/m', $output);
   }
 
   /**

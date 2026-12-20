@@ -1,14 +1,20 @@
-views_node:
-  - content
-views_term: []
 list_term: true
-views_user:
-  - user_admin_people
-pattern_node:
-  - '[TEST%'
-pattern_term:
-  - '[TEST%'
-pattern_user:
-  - '%example%'
 search_api_max_items: 100
-entity_types: {  }
+entity_types:
+  node:
+    views:
+      - content
+    patterns:
+      - '[TEST%'
+    field: ''
+  taxonomy_term:
+    views: []
+    patterns:
+      - '[TEST%'
+    field: ''
+  user:
+    views:
+      - user_admin_people
+    patterns:
+      - '%example%'
+    field: mail

@@ -109,7 +109,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
     $this->testmode->setViews('user', ['user_view', 'shared_view']);
     $this->testmode->setViews('entity_test', ['entity_test_view', 'node_view']);
     $this->testmode->setViews('entity_test_mul', ['entity_test_mul_view']);
-    $this->testmode->setUserPatterns($user_patterns);
+    $this->testmode->setPatterns('user', $user_patterns);
 
     foreach (['node', 'taxonomy_term', 'entity_test', 'entity_test_mul'] as $entity_type_id) {
       $this->testmode->setPatterns($entity_type_id, ['%']);
@@ -243,7 +243,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderAddCondition')]
   public function testAddCondition(array $aliases, array $patterns, ?string $expected_column, array $expected_uids): void {
-    $this->testmode->setUserPatterns($patterns);
+    $this->testmode->setPatterns('user', $patterns);
 
     $query = $this->container->get('database')->select('users', 'base');
     $query->addField('base', 'uid', 'value');

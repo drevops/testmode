@@ -4,39 +4,9 @@ testmode.settings:
   type: config_object
   label: 'Testmode settings'
   mapping:
-    views_node:
-      label: 'List of node views'
-      type: sequence
-      sequence:
-        type: string
-    views_term:
-      label: 'List of term views'
-      type: sequence
-      sequence:
-        type: string
     list_term:
       label: 'Flag to apply test mode to Terms Overview page'
       type: boolean
-    views_user:
-      label: 'List of user views'
-      type: sequence
-      sequence:
-        type: string
-    pattern_node:
-      label: 'List of patterns for nodes'
-      type: sequence
-      sequence:
-        type: string
-    pattern_term:
-      label: 'List of patterns for terms'
-      type: sequence
-      sequence:
-        type: string
-    pattern_user:
-      label: 'List of patterns for user'
-      type: sequence
-      sequence:
-        type: string
     search_api_max_items:
       label: 'Maximum number of items that the patterns can match in a Search API view'
       type: integer
@@ -44,7 +14,7 @@ testmode.settings:
         Range:
           min: 1
     entity_types:
-      label: 'Views and patterns of other content entity types, keyed by entity type ID'
+      label: 'Views and patterns of each content entity type, keyed by entity type ID'
       type: sequence
       sequence:
         type: mapping
