@@ -197,6 +197,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderSearchApiItemIdsLimit(): array {
     return [
+      'largest limit' => [PHP_INT_MAX, ['entity:user/1:en', 'entity:user/3:en']],
       'under the limit' => [3, ['entity:user/1:en', 'entity:user/3:en']],
       'at the limit' => [2, ['entity:user/1:en', 'entity:user/3:en']],
       'over the limit' => [1, NULL],

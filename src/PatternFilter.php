@@ -181,8 +181,9 @@ class PatternFilter {
     $query->orderBy('e.langcode');
     $limit = $this->testmode->getSearchApiMaxItems();
     // Fetch 1 row more than the limit to detect when more items match than
-    // the limit allows.
-    $query->range(0, $limit + 1);
+    // the limit allows. PHP_INT_MAX + 1 overflows to a float, and no more rows
+    // than PHP_INT_MAX can match, so that limit fetches no extra row.
+    $query->range(0, $limit === PHP_INT_MAX ? $limit : $limit + 1);
 
     $item_ids = [];
     foreach ($query->execute() ?? [] as $row) {
