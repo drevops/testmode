@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\testmode\Drush\Commands;
 
 use Drupal\testmode\Testmode;
-use Drush\Commands\AutowireTrait;
 use Drush\Style\DrushStyle;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -16,12 +15,10 @@ use Symfony\Component\Console\Output\OutputInterface;
  */
 abstract class ModeCommandBase extends Command {
 
-  use AutowireTrait;
-
   /**
    * TRUE to turn test mode on, FALSE to turn it off.
    */
-  protected const ENABLE = TRUE;
+  protected const bool ENABLE = TRUE;
 
   public function __construct(
     protected Testmode $testmode,

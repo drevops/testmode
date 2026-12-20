@@ -35,7 +35,7 @@ final class TestmodeStatusCommand extends Command {
   use AutowireTrait;
   use FormatterTrait;
 
-  public const NAME = 'testmode:status';
+  public const string NAME = 'testmode:status';
 
   public function __construct(
     protected Testmode $testmode,
@@ -82,7 +82,7 @@ final class TestmodeStatusCommand extends Command {
 
     // Applies to the table, CSV and list formats only, so JSON and YAML keep
     // the lists and the boolean.
-    $status->addRendererFunction(static::renderCell(...));
+    $status->addRendererFunction(self::renderCell(...));
 
     return $status;
   }
