@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\testmode\Testmode;
 
@@ -54,6 +56,19 @@ abstract class TestmodeKernelTestBase extends KernelTestBase {
     }
 
     return $service;
+  }
+
+  /**
+   * Caches an entry tagged with the views cache tag.
+   *
+   * @return \Drupal\Core\Cache\CacheBackendInterface
+   *   The cache backend that holds the 'testmode_probe' entry.
+   */
+  protected function setViewsCacheProbe(): CacheBackendInterface {
+    $cache = $this->container->get('cache.default');
+    $cache->set('testmode_probe', TRUE, Cache::PERMANENT, [Testmode::CACHE_VIEWS]);
+
+    return $cache;
   }
 
 }
