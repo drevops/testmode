@@ -327,7 +327,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   public function testUpdateAddsEntityTypes(mixed $stored, array $expected): void {
     $config = $this->config('testmode.settings');
     $stored === NULL ? $config->clear('entity_types') : $config->set('entity_types', $stored);
-    $config->save(TRUE);
+    $config->save();
     $legacy = array_diff_key($config->getRawData(), ['entity_types' => TRUE]);
 
     $this->container->get('module_handler')->loadInclude('testmode', 'install');

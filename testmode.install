@@ -26,5 +26,5 @@ function testmode_update_11001(): void {
     return;
   }
 
-  $config->set('entity_types', [])->save(TRUE);
+  $config->set('entity_types', [])->save();
 }

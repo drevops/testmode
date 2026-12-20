@@ -8,6 +8,7 @@ use Drupal\Component\Render\FormattableMarkup;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\ContentEntityTypeInterface;
+use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
 use Drupal\Core\Form\ConfigFormBase;
@@ -245,7 +246,6 @@ class SettingsForm extends ConfigFormBase {
     }
   }
 
-
   /**
    * {@inheritdoc}
    */
@@ -286,7 +286,7 @@ class SettingsForm extends ConfigFormBase {
   protected function entityTypes(): array {
     $entity_types = array_filter(
       $this->entityTypeManager->getDefinitions(),
-      static fn($entity_type): bool => $entity_type instanceof ContentEntityTypeInterface
+      static fn(EntityTypeInterface $entity_type): bool => $entity_type instanceof ContentEntityTypeInterface
         && !isset(Testmode::BUILT_IN_ENTITY_TYPES[$entity_type->id()])
         && is_subclass_of($entity_type->getStorageClass(), SqlEntityStorageInterface::class),
     );

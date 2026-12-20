@@ -185,7 +185,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $this->assertTrue($element['#open']);
 
-    $ids = array_values(array_filter(array_keys($element), static fn(string $key): bool => !str_starts_with($key, '#')));
+    $ids = array_values(array_filter(array_map(strval(...), array_keys($element)), static fn(string $key): bool => !str_starts_with($key, '#')));
     $this->assertContains('entity_test', $ids);
     $this->assertContains('entity_test_mul', $ids);
     $this->assertContains('entity_test_no_label', $ids);
@@ -266,10 +266,10 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   /**
    * Tests the validation of the settings of the other entity types.
    *
-   * @param array<string, string> $values
-   *   The submitted views, patterns and field of the entity type.
    * @param string $entity_type_id
    *   The entity type ID.
+   * @param array<string, string> $values
+   *   The submitted views, patterns and field of the entity type.
    * @param string|null $expected
    *   The expected error, NULL when the values are valid.
    */
