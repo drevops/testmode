@@ -228,6 +228,29 @@ php -d pcov.directory=.. vendor/bin/phpunit --group=wip
 php -d pcov.directory=.. vendor/bin/phpunit --filter=MyUnitTest::testSomething
 ```
 
+## Submit a change
+
+Changes reach the default branch, `2.x`, through pull requests. To submit a change:
+
+1. Create a branch from `2.x`. Without write access to this repository, fork it and create the branch in your fork.
+2. Make the change. Add tests with every new feature and every bug fix, in the suite that matches the code, as [Testing](#testing) describes.
+3. Check the coding standards and run the tests:
+
+   ```bash
+   ahoy lint
+   ahoy test
+   ```
+
+4. Open a pull request against `2.x`. The pull request template prefills the description.
+
+A pull request merges after its branch is up to date with `2.x` and these checks pass:
+
+- Every `Lint` and `Test` job of the `Test` workflow
+- `Audit code with CodeQL and Semgrep`, with no new CodeQL error and no new CodeQL security alert of high or critical severity
+- `codecov/project` and `codecov/patch`
+
+A pull request from a fork gets no `CODECOV_TOKEN`, so it reports no Codecov checks, and a maintainer merges it.
+
 ## Repository settings
 
 Maintainers turn on these settings in the repository's **Settings**, so the workflows and the release flow in [RELEASING.md](RELEASING.md) run with the least access they need:
@@ -253,3 +276,5 @@ curl -fsSL https://eddy.drevops.com/install > eddy-install.php && php eddy-insta
 ```
 
 [Configure the GitHub repository](https://eddy.drevops.com/installation#configure-the-github-repository) lists the permissions the token needs.
+
+The `Audit` workflow, `audit.yml`, uploads OpenSSF Scorecard, CodeQL and Semgrep results to the **Security** tab. On a private repository, the uploads need GitHub Advanced Security.
