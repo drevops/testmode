@@ -6,13 +6,15 @@ namespace Drupal\testmode;
 
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\State\StateInterface;
 
 /**
- * Stores the test mode flag and the settings of the pattern filters.
+ * Stores the test mode flag and the global settings, and loads the filters.
  *
- * The 'entity_types' setting holds the views, patterns and matched field of
- * each entity type, keyed by entity type ID.
+ * Each filter is a 'testmode_filter' config entity, whose ID is the ID of the
+ * entity type that it filters.
  *
  * @package Drupal\testmode
  */
@@ -23,9 +25,15 @@ class Testmode {
    */
   public const CACHE_VIEWS = 'testmode:views';
 
+  /**
+   * The Search API item limit when the setting is missing or invalid.
+   */
+  public const SEARCH_API_MAX_ITEMS = 100;
+
   public function __construct(
     protected ConfigFactoryInterface $configFactory,
     protected StateInterface $state,
+    protected EntityTypeManagerInterface $entityTypeManager,
   ) {
   }
 
@@ -119,175 +127,54 @@ class Testmode {
   }
 
   /**
-   * Get list term flag.
+   * Gets the filters.
    *
-   * @return bool
-   *   TRUE if the flag is set, FALSE otherwise.
+   * @return array<string, \Drupal\testmode\TestmodeFilterInterface>
+   *   The filters, keyed by entity type ID, in the order of their IDs.
+   *
+   * @phpstan-impure
    */
-  public function getListTerm(): bool {
-    return (bool) $this->configFactory->get('testmode.settings')->get('list_term');
+  public function getFilters(): array {
+    $filters = array_filter($this->entityTypeManager->getStorage('testmode_filter')->loadMultiple(), static fn(EntityInterface $filter): bool => $filter instanceof TestmodeFilterInterface);
+    ksort($filters);
+
+    return $filters;
   }
 
   /**
-   * Set list term flag.
-   *
-   * @param bool $value
-   *   Flag to set the value.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setListTerm(bool $value): Testmode {
-    return $this->saveSetting('list_term', $value);
-  }
-
-  /**
-   * Gets the IDs of the entity types that have settings.
-   *
-   * @return string[]
-   *   The keys of the 'entity_types' setting, in their stored order.
-   */
-  public function getEntityTypeIds(): array {
-    $entity_types = $this->configFactory->get('testmode.settings')->get('entity_types');
-
-    return is_array($entity_types) ? array_map(strval(...), array_keys($entity_types)) : [];
-  }
-
-  /**
-   * Gets the machine names of the views of an entity type.
+   * Gets the filter of an entity type.
    *
    * @param string $entity_type_id
    *   The entity type ID.
    *
-   * @return string[]
-   *   The view machine names.
+   * @return \Drupal\testmode\TestmodeFilterInterface|null
+   *   The filter, or NULL when the entity type has none.
+   *
+   * @phpstan-impure
    */
-  public function getViews(string $entity_type_id): array {
-    return $this->getList(self::settingKey($entity_type_id, 'views'));
+  public function getFilter(string $entity_type_id): ?TestmodeFilterInterface {
+    $filter = $this->entityTypeManager->getStorage('testmode_filter')->load($entity_type_id);
+
+    return $filter instanceof TestmodeFilterInterface ? $filter : NULL;
   }
 
   /**
-   * Sets the machine names of the views of an entity type.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setViews(string $entity_type_id, array|string $value): Testmode {
-    return $this->saveEntityTypeSetting($entity_type_id, 'views', self::multilineToArray($value));
-  }
-
-  /**
-   * Gets the patterns of an entity type.
+   * Gets the filter of an entity type, or a new unsaved one.
    *
    * @param string $entity_type_id
    *   The entity type ID.
    *
-   * @return string[]
-   *   The patterns.
+   * @return \Drupal\testmode\TestmodeFilterInterface
+   *   The filter.
    */
-  public function getPatterns(string $entity_type_id): array {
-    return $this->getList(self::settingKey($entity_type_id, 'patterns'));
-  }
+  public function getOrCreateFilter(string $entity_type_id): TestmodeFilterInterface {
+    $filter = $this->getFilter($entity_type_id) ?? $this->entityTypeManager->getStorage('testmode_filter')->create(['id' => $entity_type_id]);
 
-  /**
-   * Sets the patterns of an entity type.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setPatterns(string $entity_type_id, array|string $value): Testmode {
-    return $this->saveEntityTypeSetting($entity_type_id, 'patterns', self::multilineToArray($value));
-  }
-
-  /**
-   * Gets the field that the patterns of an entity type match.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   *
-   * @return string
-   *   The field name. Empty when the patterns match the label field.
-   */
-  public function getField(string $entity_type_id): string {
-    $value = $this->configFactory->get('testmode.settings')->get(self::settingKey($entity_type_id, 'field'));
-
-    return is_string($value) ? $value : '';
-  }
-
-  /**
-   * Sets the field that the patterns of an entity type match.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   * @param string $field
-   *   The field name. Empty to match the label field.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setField(string $entity_type_id, string $field): Testmode {
-    return $this->saveEntityTypeSetting($entity_type_id, 'field', trim($field));
-  }
-
-  /**
-   * Gets the settings key of a value of an entity type.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   * @param string $name
-   *   The value: 'views', 'patterns' or 'field'.
-   *
-   * @return string
-   *   The key under 'testmode.settings'.
-   */
-  protected static function settingKey(string $entity_type_id, string $name): string {
-    return sprintf('entity_types.%s.%s', $entity_type_id, $name);
-  }
-
-  /**
-   * Saves a value of an entity type.
-   *
-   * An 'entity_types' entry without views, patterns or a field is removed.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   * @param string $name
-   *   The value: 'views', 'patterns' or 'field'.
-   * @param string[]|string $value
-   *   The value to save.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  protected function saveEntityTypeSetting(string $entity_type_id, string $name, array|string $value): Testmode {
-    // Entity type IDs are machine names, so a dot would address a nested key.
-    if (!preg_match('/^[a-z0-9_]+$/', $entity_type_id)) {
-      throw new \InvalidArgumentException(sprintf('The entity type ID "%s" is not a machine name.', $entity_type_id));
+    if (!$filter instanceof TestmodeFilterInterface) {
+      throw new \UnexpectedValueException('The Testmode filter storage created an entity of another class.');
     }
 
-    $stored = $this->configFactory->getEditable('testmode.settings')->get('entity_types.' . $entity_type_id);
-    $stored = is_array($stored) ? $stored : [];
-
-    $entry = [
-      'views' => is_array($stored['views'] ?? NULL) ? $stored['views'] : [],
-      'patterns' => is_array($stored['patterns'] ?? NULL) ? $stored['patterns'] : [],
-      'field' => is_string($stored['field'] ?? NULL) ? $stored['field'] : '',
-    ];
-    $entry[$name] = $value;
-
-    $empty = $entry['views'] === [] && $entry['patterns'] === [] && $entry['field'] === '';
-
-    return $this->saveSetting('entity_types.' . $entity_type_id, $empty ? NULL : $entry);
+    return $filter;
   }
 
   /**
@@ -302,7 +189,7 @@ class Testmode {
   public function getSearchApiMaxItems(): int {
     $value = $this->configFactory->get('testmode.settings')->get('search_api_max_items');
 
-    return is_int($value) && $value > 0 ? $value : 100;
+    return is_int($value) && $value > 0 ? $value : self::SEARCH_API_MAX_ITEMS;
   }
 
   /**
@@ -322,52 +209,7 @@ class Testmode {
       throw new \InvalidArgumentException(sprintf('The Search API item limit must be 1 or more, %d given.', $value));
     }
 
-    return $this->saveSetting('search_api_max_items', $value);
-  }
-
-  /**
-   * Gets a list setting.
-   *
-   * @param string $key
-   *   The key under 'testmode.settings'.
-   *
-   * @return string[]
-   *   The stored list, or an empty array when the value is not an array.
-   */
-  protected function getList(string $key): array {
-    $value = $this->configFactory->get('testmode.settings')->get($key);
-
-    return is_array($value) ? $value : [];
-  }
-
-  /**
-   * Saves a setting.
-   *
-   * A value equal to the stored one is not saved.
-   *
-   * @param string $key
-   *   The key under 'testmode.settings'.
-   * @param mixed $value
-   *   The value to save. NULL removes the key.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  protected function saveSetting(string $key, mixed $value): Testmode {
-    $config = $this->configFactory->getEditable('testmode.settings');
-
-    if ($config->get($key) === $value) {
-      return $this;
-    }
-
-    $value === NULL ? $config->clear($key) : $config->set($key, $value);
-    $config->save();
-
-    // Views are filtered only in test mode, so only then do cached views
-    // depend on the settings.
-    if ($this->isTestMode()) {
-      $this->invalidateCaches();
-    }
+    $this->configFactory->getEditable('testmode.settings')->set('search_api_max_items', $value)->save();
 
     return $this;
   }
@@ -411,6 +253,24 @@ class Testmode {
     }
 
     return preg_match('/\A' . $regex . '\z/isu', $subject) === 1;
+  }
+
+  /**
+   * Match a subject to a wildcard pattern.
+   *
+   * @param string $pattern
+   *   The pattern, where '*' matches any number of characters. Every other
+   *   character matches itself.
+   * @param string $subject
+   *   String subject to match.
+   *
+   * @return bool
+   *   TRUE when the pattern matches the whole subject.
+   */
+  public static function matchWildcard(string $pattern, string $subject): bool {
+    $regex = str_replace('\*', '.*', preg_quote($pattern, '/'));
+
+    return preg_match('/\A' . $regex . '\z/su', $subject) === 1;
   }
 
   /**

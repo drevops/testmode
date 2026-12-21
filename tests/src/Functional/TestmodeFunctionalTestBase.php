@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\testmode\Functional;
 
 use Drupal\Core\Language\LanguageInterface;
+use Drupal\Tests\testmode\Traits\TestmodeFilterTrait;
 use Drupal\Tests\views\Functional\ViewTestBase;
 use Drupal\entity_test\Entity\EntityTestMul;
 use Drupal\taxonomy\Entity\Term;
@@ -16,6 +17,8 @@ use Drupal\views\Tests\ViewTestData;
  * Base class for Testmode functional tests.
  */
 abstract class TestmodeFunctionalTestBase extends ViewTestBase {
+
+  use TestmodeFilterTrait;
 
   /**
    * {@inheritdoc}

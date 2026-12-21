@@ -4,19 +4,27 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Core\Cache\Cache;
 use Drupal\testmode\Testmode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests the Testmode service and its settings.
+ * Tests the Testmode service, its settings and the post updates.
  *
  * @group Testmode
  */
 #[Group('Testmode')]
 #[RunTestsInSeparateProcesses]
 class TestmodeSettingsTest extends TestmodeKernelTestBase {
+
+  /**
+   * {@inheritdoc}
+   *
+   * @var string[]
+   */
+  protected static $modules = ['system', 'user', 'field', 'filter', 'text', 'node', 'taxonomy', 'testmode'];
 
   /**
    * Tests that getInstance() returns the service of the current container.
@@ -76,267 +84,82 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that saving a setting invalidates cached views in test mode only.
+   * Tests that saving filters and settings invalidates the cache tags of views.
    *
-   * @param string $setter
-   *   The Testmode setter.
-   * @param array<int, mixed> $arguments
-   *   The arguments of the setter.
-   * @param bool $mode
-   *   Whether test mode is enabled.
+   * @param string $tag
+   *   The cache tag that every view carries.
+   * @param string $change
+   *   The change: 'save filter', 'delete filter' or 'save settings'.
    */
-  #[DataProvider('dataProviderSetterInvalidatesViews')]
-  public function testSetterInvalidatesViews(string $setter, array $arguments, bool $mode): void {
-    $this->testmode->toggleTestMode($mode);
-    $cache = $this->setViewsCacheProbe();
+  #[DataProvider('dataProviderChangeInvalidatesViewTags')]
+  public function testChangeInvalidatesViewTags(string $tag, string $change): void {
+    $cache = $this->container->get('cache.default');
+    $cache->set('testmode_probe', TRUE, Cache::PERMANENT, [$tag]);
 
-    $this->testmode->{$setter}(...$arguments);
+    match ($change) {
+      'save filter' => $this->setFilter('media', ['patterns' => ['[TEST%']]),
+      'delete filter' => $this->testmode->getFilter('node')?->delete(),
+      'save settings' => $this->testmode->setSearchApiMaxItems(50),
+      default => throw new \InvalidArgumentException(sprintf('Unknown change "%s".', $change)),
+    };
 
-    $this->assertSame($mode, $cache->get('testmode_probe') === FALSE);
+    $this->assertFalse($cache->get('testmode_probe'));
   }
 
   /**
-   * Data provider for testSetterInvalidatesViews().
-   *
-   * @return array<string, array<int, mixed>>
-   *   Test cases.
-   */
-  public static function dataProviderSetterInvalidatesViews(): array {
-    $setters = [
-      'setListTerm' => ['setListTerm', [FALSE]],
-      'setSearchApiMaxItems' => ['setSearchApiMaxItems', [50]],
-      'setViews, installed type' => ['setViews', ['taxonomy_term', ['view']]],
-      'setViews, new type' => ['setViews', ['media', ['view']]],
-      'setPatterns, installed type' => ['setPatterns', ['user', ['%@qa.test']]],
-      'setPatterns, new type' => ['setPatterns', ['media', ['[QA%']]],
-      'setField, installed type' => ['setField', ['node', 'uuid']],
-      'setField, new type' => ['setField', ['media', 'name']],
-    ];
-
-    $cases = [];
-    foreach ($setters as $name => [$setter, $arguments]) {
-      $cases[$name . ', test mode'] = [$setter, $arguments, TRUE];
-      $cases[$name . ', no test mode'] = [$setter, $arguments, FALSE];
-    }
-
-    return $cases;
-  }
-
-  /**
-   * Tests that saving the stored value again changes nothing.
-   *
-   * @param string $setter
-   *   The Testmode setter.
-   * @param array<int, mixed> $arguments
-   *   The arguments of the setter, which match the installed settings.
-   */
-  #[DataProvider('dataProviderUnchangedSettingNotSaved')]
-  public function testUnchangedSettingNotSaved(string $setter, array $arguments): void {
-    $this->testmode->enableTestMode();
-    $cache = $this->setViewsCacheProbe();
-
-    $this->assertSame($this->testmode, $this->testmode->{$setter}(...$arguments));
-
-    $this->assertNotFalse($cache->get('testmode_probe'));
-  }
-
-  /**
-   * Data provider for testUnchangedSettingNotSaved().
-   *
-   * @return array<string, array<int, mixed>>
-   *   Test cases.
-   */
-  public static function dataProviderUnchangedSettingNotSaved(): array {
-    return [
-      'node views' => ['setViews', ['node', ['content']]],
-      'list term' => ['setListTerm', [TRUE]],
-      'user patterns' => ['setPatterns', ['user', "%example%\n"]],
-      'user field' => ['setField', ['user', ' mail ']],
-      'views of an entity type without settings' => ['setViews', ['media', []]],
-      'field of an entity type without settings' => ['setField', ['media', ' ']],
-    ];
-  }
-
-  /**
-   * Tests the settings of an entity type.
-   */
-  public function testEntityTypeSettings(): void {
-    $this->assertSame('', $this->testmode->getField('media'));
-    $this->assertSame([], $this->testmode->getViews('media'));
-    $this->assertSame([], $this->testmode->getPatterns('media'));
-
-    $this->testmode->setViews('media', "media_library\n\nmedia");
-    $this->testmode->setPatterns('media', ['[TEST%', ' ']);
-    $this->testmode->setField('media', ' name ');
-    $this->testmode->setPatterns('comment', '[TEST%');
-
-    $this->assertSame(['media_library', 'media'], $this->testmode->getViews('media'));
-    $this->assertSame(['[TEST%'], $this->testmode->getPatterns('media'));
-    $this->assertSame('name', $this->testmode->getField('media'));
-    $this->assertSame(['node', 'taxonomy_term', 'user', 'media', 'comment'], $this->testmode->getEntityTypeIds());
-    $this->assertSame(['views' => ['media_library', 'media'], 'patterns' => ['[TEST%'], 'field' => 'name'], $this->config('testmode.settings')->get('entity_types.media'));
-    $this->assertSame(['views' => [], 'patterns' => ['[TEST%'], 'field' => ''], $this->config('testmode.settings')->get('entity_types.comment'));
-
-    $this->testmode->setViews('media', []);
-    $this->testmode->setPatterns('media', '');
-    $this->assertSame(['node', 'taxonomy_term', 'user', 'media', 'comment'], $this->testmode->getEntityTypeIds(), 'An entry with a field is kept.');
-
-    $this->testmode->setField('media', '');
-    $this->assertSame(['node', 'taxonomy_term', 'user', 'comment'], $this->testmode->getEntityTypeIds(), 'An entry without views, patterns or a field is removed.');
-
-    $this->testmode->setViews('taxonomy_term', []);
-    $this->testmode->setPatterns('taxonomy_term', []);
-    $this->assertSame(['node', 'user', 'comment'], $this->testmode->getEntityTypeIds(), 'An installed entry is removed the same way.');
-  }
-
-  /**
-   * Tests that a stored value of the wrong type reads as empty.
-   */
-  public function testInvalidEntityTypeValues(): void {
-    $this->writeRawSettings(['entity_types' => ['media' => ['views' => 'media', 'patterns' => NULL, 'field' => ['name']]]]);
-
-    $this->assertSame([], $this->testmode->getViews('media'));
-    $this->assertSame([], $this->testmode->getPatterns('media'));
-    $this->assertSame('', $this->testmode->getField('media'));
-
-    $this->testmode->setPatterns('media', ['[TEST%']);
-
-    $this->assertSame(['media' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => '']], $this->config('testmode.settings')->get('entity_types'));
-
-    $this->writeRawSettings(['entity_types' => ['media' => 'media']]);
-
-    $this->testmode->setField('media', 'name');
-
-    $this->assertSame(['media' => ['views' => [], 'patterns' => [], 'field' => 'name']], $this->config('testmode.settings')->get('entity_types'));
-
-    $this->writeRawSettings(['entity_types' => 'media']);
-
-    $this->assertSame([], $this->testmode->getEntityTypeIds());
-  }
-
-  /**
-   * Tests that an entity type ID that is not a machine name is rejected.
-   *
-   * @param string $setter
-   *   The Testmode setter.
-   */
-  #[DataProvider('dataProviderInvalidEntityTypeId')]
-  public function testInvalidEntityTypeId(string $setter): void {
-    $this->expectException(\InvalidArgumentException::class);
-    $this->expectExceptionMessage('The entity type ID "media.views" is not a machine name.');
-
-    $this->testmode->{$setter}('media.views', $setter === 'setField' ? 'name' : ['value']);
-  }
-
-  /**
-   * Data provider for testInvalidEntityTypeId().
+   * Data provider for testChangeInvalidatesViewTags().
    *
    * @return array<string, array<int, string>>
    *   Test cases.
    */
-  public static function dataProviderInvalidEntityTypeId(): array {
+  public static function dataProviderChangeInvalidatesViewTags(): array {
     return [
-      'setViews' => ['setViews'],
-      'setPatterns' => ['setPatterns'],
-      'setField' => ['setField'],
+      'save filter' => ['config:testmode_filter_list', 'save filter'],
+      'delete filter' => ['config:testmode_filter_list', 'delete filter'],
+      'save settings' => ['config:testmode.settings', 'save settings'],
     ];
   }
 
   /**
-   * Tests that the update hook moves the node, term and user settings.
-   *
-   * @param array<string, mixed> $stored
-   *   The stored settings before the update.
-   * @param array<string, mixed> $expected
-   *   The expected settings after the update.
+   * Tests the installed settings and filters.
    */
-  #[DataProvider('dataProviderUpdateMovesSettings')]
-  public function testUpdateMovesSettings(array $stored, array $expected): void {
-    $this->writeRawSettings($stored, TRUE);
-
-    $this->container->get('module_handler')->loadInclude('testmode', 'install');
-    $this->assertSame('Moved the node, term and user settings of Testmode into the entity_types setting.', testmode_update_11001());
-
-    $this->assertSame($expected, $this->config('testmode.settings')->getRawData());
-  }
-
-  /**
-   * Data provider for testUpdateMovesSettings().
-   *
-   * @return array<string, array<int, mixed>>
-   *   Test cases.
-   */
-  public static function dataProviderUpdateMovesSettings(): array {
-    $legacy_defaults = [
-      'views_node' => ['content'],
-      'views_term' => [],
-      'list_term' => TRUE,
-      'views_user' => ['user_admin_people'],
-      'pattern_node' => ['[TEST%'],
-      'pattern_term' => ['[TEST%'],
-      'pattern_user' => ['%example%'],
-    ];
-
-    $migrated_defaults = [
-      'node' => ['views' => ['content'], 'patterns' => ['[TEST%'], 'field' => ''],
-      'taxonomy_term' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => ''],
-      'user' => ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'field' => 'mail'],
-    ];
-
-    $media = ['media' => ['views' => ['media'], 'patterns' => ['[TEST%'], 'field' => '']];
-    $node_patterns_only = ['node' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => '']];
-
-    return [
-      '2.x defaults' => [
-        $legacy_defaults,
-        ['list_term' => TRUE, 'entity_types' => $migrated_defaults],
-      ],
-      'empty lists' => [
-        ['views_node' => [], 'views_term' => [], 'list_term' => FALSE, 'views_user' => [], 'pattern_node' => [], 'pattern_term' => [], 'pattern_user' => []],
-        ['list_term' => FALSE, 'entity_types' => ['user' => ['views' => [], 'patterns' => [], 'field' => 'mail']]],
-      ],
-      'other entity types kept after the built-in ones' => [
-        $legacy_defaults + ['entity_types' => $media],
-        ['list_term' => TRUE, 'entity_types' => $migrated_defaults + $media],
-      ],
-      'existing entry wins' => [
-        $legacy_defaults + ['entity_types' => ['node' => ['views' => ['frontpage'], 'patterns' => [], 'field' => '']]],
-        [
-          'list_term' => TRUE,
-          'entity_types' => [
-            'taxonomy_term' => $migrated_defaults['taxonomy_term'],
-            'user' => $migrated_defaults['user'],
-            'node' => ['views' => ['frontpage'], 'patterns' => [], 'field' => ''],
-          ],
-        ],
-      ],
-      'already moved' => [
-        ['list_term' => TRUE, 'entity_types' => $media],
-        ['list_term' => TRUE, 'entity_types' => $media],
-      ],
-      'wrongly typed lists' => [
-        ['views_node' => 'content', 'pattern_node' => ['a' => '[TEST%'], 'list_term' => TRUE],
-        ['list_term' => TRUE, 'entity_types' => $node_patterns_only],
-      ],
-    ];
-  }
-
-  /**
-   * Tests the installed settings.
-   */
-  public function testInstalledSettings(): void {
-    $this->assertTrue($this->testmode->getListTerm());
+  public function testInstalledFilters(): void {
     $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
-    $this->assertSame(['node', 'taxonomy_term', 'user'], $this->testmode->getEntityTypeIds());
-    $this->assertSame(['content'], $this->testmode->getViews('node'));
-    $this->assertSame(['[TEST%'], $this->testmode->getPatterns('node'));
-    $this->assertSame('', $this->testmode->getField('node'));
-    $this->assertSame([], $this->testmode->getViews('taxonomy_term'));
-    $this->assertSame(['[TEST%'], $this->testmode->getPatterns('taxonomy_term'));
-    $this->assertSame('', $this->testmode->getField('taxonomy_term'));
-    $this->assertSame(['user_admin_people'], $this->testmode->getViews('user'));
-    $this->assertSame(['%example%'], $this->testmode->getPatterns('user'));
-    $this->assertSame('mail', $this->testmode->getField('user'));
+
+    $filters = $this->testmode->getFilters();
+    $this->assertSame(['node', 'taxonomy_term', 'user'], array_keys($filters));
+
+    $this->assertSame(['content'], $filters['node']->getViews());
+    $this->assertSame(['[TEST%'], $filters['node']->getPatterns());
+    $this->assertSame([], $filters['node']->getFields());
+
+    $this->assertSame([], $filters['taxonomy_term']->getViews());
+    $this->assertSame(['[TEST%'], $filters['taxonomy_term']->getPatterns());
+    $this->assertTrue($filters['taxonomy_term']->getSetting('overview'));
+
+    $this->assertSame(['user_admin_people'], $filters['user']->getViews());
+    $this->assertSame(['%example%'], $filters['user']->getPatterns());
+    $this->assertSame(['mail'], $filters['user']->getFields());
+  }
+
+  /**
+   * Tests loading and creating filters.
+   */
+  public function testFilters(): void {
+    $this->setFilter('media', ['views' => ['media']]);
+    $this->setFilter('comment', ['views' => ['comment']]);
+
+    $this->assertSame(['comment', 'media', 'node', 'taxonomy_term', 'user'], array_keys($this->testmode->getFilters()), 'The filters are sorted by ID.');
+    $this->assertSame(['media'], $this->testmode->getFilter('media')?->getViews());
+    $this->assertNull($this->testmode->getFilter('missing'));
+
+    $existing = $this->testmode->getOrCreateFilter('media');
+    $this->assertFalse($existing->isNew());
+
+    $new = $this->testmode->getOrCreateFilter('file');
+    $this->assertTrue($new->isNew());
+    $this->assertSame('file', $new->id());
+    $this->assertNull($this->testmode->getFilter('file'), 'A created filter is not saved.');
   }
 
   /**
@@ -410,27 +233,108 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that a list keeps an entry of '0'.
+   * Tests that the post update moves the 2.x settings into filters.
+   *
+   * @param array<string, mixed> $stored
+   *   The 2.x settings.
+   * @param string[] $existing
+   *   The IDs of the filters that exist before the update.
+   * @param array<string, array<string, mixed>> $expected
+   *   The expected filters, keyed by ID, with their views, patterns, fields
+   *   and settings.
+   * @param string $expected_message
+   *   The expected message of the update.
    */
-  public function testZeroEntryKept(): void {
-    $this->testmode->setViews('node', "0\ncontent");
+  #[DataProvider('dataProviderPostUpdateFilters')]
+  public function testPostUpdateFilters(array $stored, array $existing, array $expected, string $expected_message): void {
+    foreach (array_diff(array_keys($this->testmode->getFilters()), $existing) as $entity_type_id) {
+      $this->testmode->getFilter($entity_type_id)?->delete();
+    }
 
-    $this->assertSame(['0', 'content'], $this->testmode->getViews('node'));
+    // The 2.x keys are not in the 3.x schema, so they are written to storage.
+    $this->container->get('config.storage')->write('testmode.settings', $stored + ['search_api_max_items' => 100]);
+    $this->container->get('config.factory')->reset('testmode.settings');
+
+    $this->container->get('module_handler')->loadInclude('testmode', 'php', 'testmode.post_update');
+    $this->assertSame($expected_message, testmode_post_update_filters());
+
+    $this->assertSame(['search_api_max_items' => 100], array_diff_key($this->config('testmode.settings')->getRawData(), ['_core' => TRUE]), 'Only the 3.x settings remain.');
+
+    $filters = [];
+    foreach ($this->testmode->getFilters() as $entity_type_id => $filter) {
+      $filters[$entity_type_id] = ['views' => $filter->getViews(), 'patterns' => $filter->getPatterns(), 'fields' => $filter->getFields(), 'settings' => $filter->getSettings()];
+    }
+    $this->assertSame($expected, $filters);
   }
 
   /**
-   * Writes settings that the config schema does not allow.
+   * Data provider for testPostUpdateFilters().
    *
-   * @param array<string, mixed> $values
-   *   The values to write over the stored settings.
-   * @param bool $replace
-   *   TRUE to replace the stored settings instead.
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
    */
-  protected function writeRawSettings(array $values, bool $replace = FALSE): void {
-    $data = $replace ? $values : $values + $this->config('testmode.settings')->getRawData();
+  public static function dataProviderPostUpdateFilters(): array {
+    $legacy_defaults = [
+      'views_node' => ['content'],
+      'views_term' => [],
+      'list_term' => TRUE,
+      'views_user' => ['user_admin_people'],
+      'pattern_node' => ['[TEST%'],
+      'pattern_term' => ['[TEST%'],
+      'pattern_user' => ['%example%'],
+    ];
 
-    $this->container->get('config.storage')->write('testmode.settings', $data);
-    $this->container->get('config.factory')->reset('testmode.settings');
+    $node = ['views' => ['content'], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []];
+    $term = ['views' => [], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => ['overview' => TRUE]];
+    $user = ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'fields' => ['mail'], 'settings' => []];
+
+    return [
+      '2.x defaults' => [
+        $legacy_defaults,
+        [],
+        ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
+        'Moved the 2.x settings of Testmode into the filters of: node, taxonomy_term, user.',
+      ],
+      'empty lists, terms overview off' => [
+        ['views_node' => [], 'views_term' => [], 'list_term' => FALSE, 'views_user' => [], 'pattern_node' => [], 'pattern_term' => [], 'pattern_user' => []],
+        [],
+        [],
+        'Removed the 2.x settings of Testmode, which held no views or patterns.',
+      ],
+      'empty lists, terms overview on' => [
+        ['views_term' => [], 'pattern_term' => [], 'list_term' => TRUE],
+        [],
+        ['taxonomy_term' => ['views' => [], 'patterns' => [], 'fields' => [], 'settings' => ['overview' => TRUE]]],
+        'Moved the 2.x settings of Testmode into the filters of: taxonomy_term.',
+      ],
+      'existing filter kept' => [
+        $legacy_defaults,
+        ['node'],
+        ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
+        'Moved the 2.x settings of Testmode into the filters of: taxonomy_term, user.',
+      ],
+      'no 2.x settings' => [
+        [],
+        ['node', 'taxonomy_term', 'user'],
+        ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
+        'Removed the 2.x settings of Testmode, which held no views or patterns.',
+      ],
+      'wrongly typed lists' => [
+        ['views_node' => 'content', 'pattern_node' => ['a' => '[TEST%']],
+        [],
+        ['node' => ['views' => [], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []]],
+        'Moved the 2.x settings of Testmode into the filters of: node.',
+      ],
+    ];
+  }
+
+  /**
+   * Tests that a list keeps an entry of '0'.
+   */
+  public function testZeroEntryKept(): void {
+    $this->setFilter('node', ['views' => "0\ncontent"]);
+
+    $this->assertSame(['0', 'content'], $this->testmode->getFilter('node')?->getViews());
   }
 
 }

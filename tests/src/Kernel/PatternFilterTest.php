@@ -6,6 +6,7 @@ namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Database\Query\ConditionInterface;
 use Drupal\Core\Database\Query\SelectInterface;
+use Drupal\Core\Entity\ContentEntityTypeInterface;
 use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\entity_test\Entity\EntityTest;
 use Drupal\entity_test\Entity\EntityTestMul;
@@ -104,15 +105,15 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderViewType')]
   public function testViewType(bool $mode, array $user_patterns, string $view_id, ?string $expected): void {
-    $this->testmode->setViews('node', ['node_view', 'shared_view']);
-    $this->testmode->setViews('taxonomy_term', ['term_view']);
-    $this->testmode->setViews('user', ['user_view', 'shared_view']);
-    $this->testmode->setViews('entity_test', ['entity_test_view', 'node_view']);
-    $this->testmode->setViews('entity_test_mul', ['entity_test_mul_view']);
-    $this->testmode->setPatterns('user', $user_patterns);
+    $this->setFilter('node', ['views' => ['node_view', 'shared_view', 'shared_entity_view']]);
+    $this->setFilter('taxonomy_term', ['views' => ['term_view']]);
+    $this->setFilter('user', ['views' => ['user_view', 'shared_view']]);
+    $this->setFilter('entity_test', ['views' => ['entity_test_view', 'shared_entity_view']]);
+    $this->setFilter('entity_test_mul', ['views' => ['entity_test_mul_view', 'media_*']]);
+    $this->setFilter('user', ['patterns' => $user_patterns]);
 
     foreach (['node', 'taxonomy_term', 'entity_test', 'entity_test_mul'] as $entity_type_id) {
-      $this->testmode->setPatterns($entity_type_id, ['%']);
+      $this->setFilter($entity_type_id, ['patterns' => ['%']]);
     }
 
     $this->testmode->toggleTestMode($mode);
@@ -133,10 +134,11 @@ class PatternFilterTest extends TestmodeKernelTestBase {
       'user view' => [TRUE, ['%'], 'user_view', 'user'],
       'other entity type view' => [TRUE, ['%'], 'entity_test_view', 'entity_test'],
       'other translatable entity type view' => [TRUE, ['%'], 'entity_test_mul_view', 'entity_test_mul'],
-      'view in 2 built-in lists' => [TRUE, ['%'], 'shared_view', 'node'],
-      'view in a built-in and another list' => [TRUE, ['%'], 'node_view', 'node'],
-      'list without patterns' => [TRUE, [], 'user_view', NULL],
-      'view in no list' => [TRUE, ['%'], 'other_view', NULL],
+      'view in 2 filters, first by ID' => [TRUE, ['%'], 'shared_view', 'node'],
+      'view in 2 filters, other type first by ID' => [TRUE, ['%'], 'shared_entity_view', 'entity_test'],
+      'wildcard' => [TRUE, ['%'], 'media_library', 'entity_test_mul'],
+      'filter without patterns' => [TRUE, [], 'user_view', NULL],
+      'view in no filter' => [TRUE, ['%'], 'other_view', NULL],
       'no test mode' => [FALSE, ['%'], 'entity_test_view', NULL],
     ];
   }
@@ -152,8 +154,8 @@ class PatternFilterTest extends TestmodeKernelTestBase {
     });
     $this->container->get('logger.factory')->addLogger($logger);
 
-    $this->testmode->setViews('entity_test_no_label', ['no_label_view']);
-    $this->testmode->setPatterns('entity_test_no_label', ['%']);
+    $this->setFilter('entity_test_no_label', ['views' => ['no_label_view']]);
+    $this->setFilter('entity_test_no_label', ['patterns' => ['%']]);
     $this->testmode->enableTestMode();
 
     $this->assertNull($this->patternFilter->viewType('no_label_view'));
@@ -170,17 +172,17 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    *
    * @param string $entity_type_id
    *   The entity type ID.
-   * @param string|null $field
-   *   The field argument.
-   * @param string $configured_field
-   *   The configured field of a type that is not built in.
-   * @param array<string, string|null>|string $expected
+   * @param string[]|null $fields
+   *   The fields argument.
+   * @param string[] $filter_fields
+   *   The fields of the filter of the entity type, when not empty.
+   * @param array<string, mixed>|string $expected
    *   The expected target, or the expected exception message.
    */
   #[DataProvider('dataProviderTarget')]
-  public function testTarget(string $entity_type_id, ?string $field, string $configured_field, array|string $expected): void {
-    if ($configured_field !== '') {
-      $this->testmode->setField($entity_type_id, $configured_field);
+  public function testTarget(string $entity_type_id, ?array $fields, array $filter_fields, array|string $expected): void {
+    if ($filter_fields !== []) {
+      $this->setFilter($entity_type_id, ['fields' => $filter_fields]);
     }
 
     if (is_string($expected)) {
@@ -188,7 +190,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
       $this->expectExceptionMessage($expected);
     }
 
-    $this->assertSame($expected, $this->patternFilter->target($entity_type_id, $field));
+    $this->assertSame($expected, $this->patternFilter->target($entity_type_id, $fields));
   }
 
   /**
@@ -198,34 +200,80 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    *   Test cases.
    */
   public static function dataProviderTarget(): array {
-    $target = static fn(string $table, string $id, ?string $langcode, string $column, string $entity_type_id): array => [
+    $target = static fn(string $table, string $id, ?string $langcode, array $columns, string $entity_type_id): array => [
       'table' => $table,
       'id' => $id,
       'langcode' => $langcode,
-      'column' => $column,
+      'columns' => $columns,
       'datasource_id' => 'entity:' . $entity_type_id,
     ];
 
     return [
-      'node' => ['node', NULL, '', $target('node_field_data', 'nid', 'langcode', 'title', 'node')],
-      'term' => ['taxonomy_term', NULL, '', $target('taxonomy_term_field_data', 'tid', 'langcode', 'name', 'taxonomy_term')],
-      'user' => ['user', NULL, '', $target('users_field_data', 'uid', 'langcode', 'mail', 'user')],
-      'base table only' => ['entity_test', NULL, '', $target('entity_test', 'id', 'langcode', 'name', 'entity_test')],
-      'data table' => ['entity_test_mul', NULL, '', $target('entity_test_mul_property_data', 'id', 'langcode', 'name', 'entity_test_mul')],
-      'configured field' => ['entity_test', NULL, 'uuid', $target('entity_test', 'id', 'langcode', 'uuid', 'entity_test')],
-      'field argument' => ['entity_test', 'uuid', '', $target('entity_test', 'id', 'langcode', 'uuid', 'entity_test')],
-      'empty field argument over a configured field' => ['entity_test', '', 'uuid', $target('entity_test', 'id', 'langcode', 'name', 'entity_test')],
-      'no label, field' => ['entity_test_no_label', 'name', '', $target('entity_test_no_label', 'id', NULL, 'name', 'entity_test_no_label')],
-      'missing entity type' => ['missing', NULL, '', '"missing" is not a content entity type.'],
-      'config entity type' => ['user_role', NULL, '', '"user_role" is not a content entity type.'],
-      'storage without tables' => ['entity_test_no_id', NULL, '', 'The entity type "entity_test_no_id" does not store its entities in SQL tables.'],
-      'no label, no field' => ['entity_test_no_label', NULL, '', 'The entity type "entity_test_no_label" has no label field, so it needs a field to match.'],
-      'missing field' => ['entity_test', 'missing', '', 'The entity type "entity_test" has no field "missing".'],
-      'field in a dedicated table' => ['entity_test', 'field_text', '', 'The field "field_text" of the entity type "entity_test" is not stored in the "entity_test" table.'],
-      'field in the base table only' => ['entity_test_mul', 'uuid', '', 'The field "uuid" of the entity type "entity_test_mul" is not stored in the "entity_test_mul_property_data" table.'],
-      'integer field' => ['entity_test', 'created', '', 'The field "created" of the entity type "entity_test" does not hold text.'],
-      'reference field' => ['entity_test', 'user_id', '', 'The field "user_id" of the entity type "entity_test" does not hold text.'],
+      'node' => ['node', NULL, [], $target('node_field_data', 'nid', 'langcode', ['title'], 'node')],
+      'term' => ['taxonomy_term', NULL, [], $target('taxonomy_term_field_data', 'tid', 'langcode', ['name'], 'taxonomy_term')],
+      'user' => ['user', NULL, [], $target('users_field_data', 'uid', 'langcode', ['mail'], 'user')],
+      'base table only' => ['entity_test', NULL, [], $target('entity_test', 'id', 'langcode', ['name'], 'entity_test')],
+      'data table' => ['entity_test_mul', NULL, [], $target('entity_test_mul_property_data', 'id', 'langcode', ['name'], 'entity_test_mul')],
+      'filter fields' => ['entity_test', NULL, ['uuid'], $target('entity_test', 'id', 'langcode', ['uuid'], 'entity_test')],
+      'fields argument' => ['entity_test', ['uuid'], [], $target('entity_test', 'id', 'langcode', ['uuid'], 'entity_test')],
+      'empty fields argument over filter fields' => ['entity_test', [], ['uuid'], $target('entity_test', 'id', 'langcode', ['name'], 'entity_test')],
+      'several fields' => ['entity_test', ['name', 'uuid'], [], $target('entity_test', 'id', 'langcode', ['name', 'uuid'], 'entity_test')],
+      'wildcard' => ['entity_test', ['uu*'], [], $target('entity_test', 'id', 'langcode', ['uuid'], 'entity_test')],
+      'wildcard and its own match' => ['entity_test', ['uuid', 'u*'], [], $target('entity_test', 'id', 'langcode', ['uuid'], 'entity_test')],
+      'no label, field' => ['entity_test_no_label', ['name'], [], $target('entity_test_no_label', 'id', NULL, ['name'], 'entity_test_no_label')],
+      'missing entity type' => ['missing', NULL, [], '"missing" is not a content entity type.'],
+      'config entity type' => ['user_role', NULL, [], '"user_role" is not a content entity type.'],
+      'storage without tables' => ['entity_test_no_id', NULL, [], 'The entity type "entity_test_no_id" does not store its entities in SQL tables.'],
+      'no label, no field' => ['entity_test_no_label', NULL, [], 'The entity type "entity_test_no_label" has no label field, so it needs a field to match.'],
+      'missing field' => ['entity_test', ['missing'], [], 'The entity type "entity_test" has no field "missing".'],
+      'wildcard without a match' => ['entity_test', ['zz*'], [], 'The wildcard "zz*" matches no field of the entity type "entity_test" that the patterns can match.'],
+      'wildcard of unmatchable fields only' => ['entity_test', ['field_*'], [], 'The wildcard "field_*" matches no field of the entity type "entity_test" that the patterns can match.'],
+      'field in a dedicated table' => ['entity_test', ['field_text'], [], 'The field "field_text" of the entity type "entity_test" is not stored in the "entity_test" table.'],
+      'field in the base table only' => ['entity_test_mul', ['uuid'], [], 'The field "uuid" of the entity type "entity_test_mul" is not stored in the "entity_test_mul_property_data" table.'],
+      'integer field' => ['entity_test', ['created'], [], 'The field "created" of the entity type "entity_test" does not hold text.'],
+      'reference field' => ['entity_test', ['user_id'], [], 'The field "user_id" of the entity type "entity_test" does not hold text.'],
     ];
+  }
+
+  /**
+   * Tests the fields that the patterns can match.
+   */
+  public function testMatchableFields(): void {
+    $fields = $this->patternFilter->matchableFields('entity_test');
+
+    $this->assertArrayHasKey('name', $fields);
+    $this->assertArrayHasKey('uuid', $fields);
+    $this->assertSame('Name', $fields['name']);
+    $this->assertArrayNotHasKey('created', $fields, 'Integer fields are left out.');
+    $this->assertArrayNotHasKey('user_id', $fields, 'Reference fields are left out.');
+    $this->assertArrayNotHasKey('field_text', $fields, 'Fields in dedicated tables are left out.');
+
+    $names = array_keys($fields);
+    $sorted = $names;
+    sort($sorted);
+    $this->assertSame($sorted, $names, 'The fields are sorted by name.');
+
+    $this->assertArrayNotHasKey('uuid', $this->patternFilter->matchableFields('entity_test_mul'), 'Fields outside the data table are left out.');
+  }
+
+  /**
+   * Tests the entity types that a filter can apply to.
+   */
+  public function testFilterableEntityTypes(): void {
+    $entity_types = $this->patternFilter->filterableEntityTypes();
+    $ids = array_keys($entity_types);
+
+    foreach (['node', 'taxonomy_term', 'user', 'entity_test', 'entity_test_mul', 'entity_test_no_label'] as $entity_type_id) {
+      $this->assertContains($entity_type_id, $ids);
+    }
+
+    $this->assertNotContains('entity_test_no_id', $ids, 'Entity types without SQL tables are left out.');
+    $this->assertNotContains('user_role', $ids, 'Config entity types are left out.');
+
+    $labels = array_map(static fn(ContentEntityTypeInterface $entity_type): string => (string) $entity_type->getLabel(), array_values($entity_types));
+    $sorted = $labels;
+    natcasesort($sorted);
+    $this->assertSame(array_values($sorted), $labels, 'The entity types are sorted by label.');
   }
 
   /**
@@ -243,7 +291,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderAddCondition')]
   public function testAddCondition(array $aliases, array $patterns, ?string $expected_column, array $expected_uids): void {
-    $this->testmode->setPatterns('user', $patterns);
+    $this->setFilter('user', ['patterns' => $patterns]);
 
     $query = $this->container->get('database')->select('users', 'base');
     $query->addField('base', 'uid', 'value');
@@ -296,15 +344,16 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    *   The entity type ID.
    * @param string $table
    *   The table to select from.
-   * @param string $field
-   *   The field to configure.
+   * @param string[] $fields
+   *   The fields to configure.
+   * @param string[] $patterns
+   *   The patterns to configure.
    * @param string[] $expected
    *   The expected IDs of the query result.
    */
   #[DataProvider('dataProviderAddConditionOtherEntityType')]
-  public function testAddConditionOtherEntityType(string $entity_type_id, string $table, string $field, array $expected): void {
-    $this->testmode->setPatterns($entity_type_id, ['[TEST%']);
-    $this->testmode->setField($entity_type_id, $field);
+  public function testAddConditionOtherEntityType(string $entity_type_id, string $table, array $fields, array $patterns, array $expected): void {
+    $this->setFilter($entity_type_id, ['patterns' => $patterns, 'fields' => $fields]);
 
     $query = $this->container->get('database')->select($table, 'e');
     $query->addField('e', 'id', 'value');
@@ -321,9 +370,12 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderAddConditionOtherEntityType(): array {
     return [
-      'base table only' => ['entity_test', 'entity_test', '', ['1']],
-      'data table' => ['entity_test_mul', 'entity_test_mul_property_data', '', ['1', '2']],
-      'configured field' => ['entity_test_no_label', 'entity_test_no_label', 'name', ['1']],
+      'base table only' => ['entity_test', 'entity_test', [], ['[TEST%'], ['1']],
+      'data table' => ['entity_test_mul', 'entity_test_mul_property_data', [], ['[TEST%'], ['1', '2']],
+      'configured field' => ['entity_test_no_label', 'entity_test_no_label', ['name'], ['[TEST%'], ['1']],
+      'label field without a match' => ['entity_test', 'entity_test', [], ['en'], []],
+      'any of several fields matches' => ['entity_test', 'entity_test', ['name', 'langcode'], ['en'], ['1', '2']],
+      'any of several patterns matches' => ['entity_test', 'entity_test', ['name'], ['[TEST%', 'Two'], ['1', '2']],
     ];
   }
 
@@ -339,10 +391,10 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderSearchApiItemIds')]
   public function testSearchApiItemIds(string $entity_type_id, array $patterns, array $expected): void {
-    $this->testmode->setPatterns($entity_type_id, $patterns);
+    $this->setFilter($entity_type_id, ['patterns' => $patterns]);
 
     if ($entity_type_id === 'entity_test_no_label') {
-      $this->testmode->setField($entity_type_id, 'name');
+      $this->setFilter($entity_type_id, ['fields' => 'name']);
     }
 
     $this->assertSame($expected, $this->patternFilter->searchApiItemIds($entity_type_id));
@@ -377,7 +429,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderSearchApiItemIdsLimit')]
   public function testSearchApiItemIdsLimit(int $limit, array $expected): void {
-    $this->testmode->setPatterns('user', ['%@example.com']);
+    $this->setFilter('user', ['patterns' => ['%@example.com']]);
     $this->testmode->setSearchApiMaxItems($limit);
 
     $this->assertSame($expected, $this->patternFilter->searchApiItemIds('user'));
@@ -413,7 +465,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
 
     $this->assertSame($expected, $this->patternFilter->{$method}(...[...$arguments, 'missing']), 'An entity type without patterns is not resolved.');
 
-    $this->testmode->setPatterns('missing', ['%']);
+    $this->setFilter('missing', ['patterns' => ['%']]);
 
     $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage('"missing" is not a content entity type.');

@@ -16,14 +16,14 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Reports whether test mode is on, with the views and patterns of each type.
+ * Reports whether test mode is on, with the global settings and the filters.
  */
 #[AsCommand(name: self::NAME, description: 'Show whether test mode is on, with the views and patterns it filters by.')]
 #[CLI\Formatter(returnType: PropertyList::class, defaultFormatter: 'table')]
 #[CLI\FieldLabels(labels: [
   'mode' => 'Test mode',
-  'list_term' => 'Terms overview',
-  'entity_types' => 'Entity types',
+  'search_api_max_items' => 'Search API items',
+  'filters' => 'Filters',
 ])]
 final class TestmodeStatusCommand extends Command {
 
@@ -61,28 +61,28 @@ final class TestmodeStatusCommand extends Command {
    * Builds the status of test mode.
    *
    * @return \Consolidation\OutputFormatters\StructuredData\PropertyList
-   *   The mode, the terms overview flag and, under 'entity_types', the views,
-   *   patterns and field of each entity type, keyed by entity type ID.
+   *   The mode, the Search API item limit and, under 'filters', the views,
+   *   patterns, fields and settings of each filter, keyed by entity type ID.
    */
   protected function status(): PropertyList {
-    $data = [
-      'mode' => $this->testmode->isTestMode() ? 'enabled' : 'disabled',
-      'list_term' => $this->testmode->getListTerm(),
-    ];
-
-    $data['entity_types'] = [];
-    foreach ($this->testmode->getEntityTypeIds() as $entity_type_id) {
-      $data['entity_types'][$entity_type_id] = [
-        'views' => $this->testmode->getViews($entity_type_id),
-        'patterns' => $this->testmode->getPatterns($entity_type_id),
-        'field' => $this->testmode->getField($entity_type_id),
+    $filters = [];
+    foreach ($this->testmode->getFilters() as $entity_type_id => $filter) {
+      $filters[$entity_type_id] = [
+        'views' => $filter->getViews(),
+        'patterns' => $filter->getPatterns(),
+        'fields' => $filter->getFields(),
+        'settings' => $filter->getSettings(),
       ];
     }
 
-    $status = new PropertyList($data);
+    $status = new PropertyList([
+      'mode' => $this->testmode->isTestMode() ? 'enabled' : 'disabled',
+      'search_api_max_items' => $this->testmode->getSearchApiMaxItems(),
+      'filters' => $filters,
+    ]);
 
     // Applies to the table, CSV and list formats only, so JSON and YAML keep
-    // the lists and the boolean.
+    // the lists.
     $status->addRendererFunction(self::renderCell(...));
 
     return $status;
@@ -97,33 +97,30 @@ final class TestmodeStatusCommand extends Command {
    *   The value.
    *
    * @return mixed
-   *   The entity types as 1 line each, a boolean as 'yes' or 'no', or any
-   *   other value unchanged.
+   *   The filters as 1 line each, or any other value unchanged.
    */
   protected static function renderCell(mixed $key, mixed $value): mixed {
-    return match (TRUE) {
-      is_array($value) => implode(PHP_EOL, array_map(self::renderEntityType(...), array_keys($value), $value)),
-      is_bool($value) => $value ? 'yes' : 'no',
-      default => $value,
-    };
+    return is_array($value) ? implode(PHP_EOL, array_map(self::renderFilter(...), array_keys($value), $value)) : $value;
   }
 
   /**
-   * Renders the settings of an entity type as text.
+   * Renders a filter as text.
    *
    * @param int|string $entity_type_id
-   *   The entity type ID.
+   *   The entity type ID of the filter.
    * @param array<string, mixed> $value
-   *   The views, patterns and field of the entity type.
+   *   The views, patterns, fields and settings of the filter.
    *
    * @return string
-   *   The settings as '<id>: views: ...; patterns: ...; field: ...', with
-   *   'label' for an empty field.
+   *   The filter as '<id>: views: ...; patterns: ...; fields: ...', with
+   *   'label' for no fields and the enabled settings at the end.
    */
-  protected static function renderEntityType(int|string $entity_type_id, array $value): string {
-    $field = $value['field'] ?? '';
+  protected static function renderFilter(int|string $entity_type_id, array $value): string {
+    $fields = $value['fields'] ?? [];
+    $settings = array_keys(array_filter($value['settings'] ?? []));
+    $line = sprintf('%s: views: %s; patterns: %s; fields: %s', $entity_type_id, implode(', ', $value['views'] ?? []), implode(', ', $value['patterns'] ?? []), $fields === [] ? 'label' : implode(', ', $fields));
 
-    return sprintf('%s: views: %s; patterns: %s; field: %s', $entity_type_id, implode(', ', $value['views'] ?? []), implode(', ', $value['patterns'] ?? []), $field === '' ? 'label' : $field);
+    return $settings === [] ? $line : $line . '; ' . implode(', ', $settings);
   }
 
 }

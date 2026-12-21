@@ -1,0 +1,12 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - node
+id: node
+views:
+  - content
+patterns:
+  - '[TEST%'
+fields: {  }
+settings: {  }

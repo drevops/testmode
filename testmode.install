@@ -2,7 +2,7 @@
 
 /**
  * @file
- * Install, update and uninstall hooks for the Testmode module.
+ * Install and uninstall hooks for the Testmode module.
  */
 
 declare(strict_types=1);
@@ -14,49 +14,4 @@ use Drupal\testmode\Testmode;
  */
 function testmode_uninstall(): void {
   Testmode::getInstance()->disableTestMode();
-}
-
-/**
- * Move the node, term and user settings into the 'entity_types' setting.
- */
-function testmode_update_11001(): string {
-  $config = \Drupal::configFactory()->getEditable('testmode.settings');
-
-  $entity_types = $config->get('entity_types');
-  $entity_types = is_array($entity_types) ? $entity_types : [];
-
-  // The user patterns matched the mail address, so the entry keeps that field.
-  $legacy = [
-    'node' => ['views_node', 'pattern_node', ''],
-    'taxonomy_term' => ['views_term', 'pattern_term', ''],
-    'user' => ['views_user', 'pattern_user', 'mail'],
-  ];
-
-  $moved = [];
-  foreach ($legacy as $entity_type_id => [$views_key, $patterns_key, $field]) {
-    $views = $config->get($views_key);
-    $patterns = $config->get($patterns_key);
-    $config->clear($views_key)->clear($patterns_key);
-
-    if (($views === NULL && $patterns === NULL) || isset($entity_types[$entity_type_id])) {
-      continue;
-    }
-
-    $entry = [
-      'views' => is_array($views) ? array_values($views) : [],
-      'patterns' => is_array($patterns) ? array_values($patterns) : [],
-      'field' => $field,
-    ];
-
-    if ($entry['views'] === [] && $entry['patterns'] === [] && $entry['field'] === '') {
-      continue;
-    }
-
-    $moved[$entity_type_id] = $entry;
-  }
-
-  // The built-in types come first, so a view in 2 lists keeps its filter.
-  $config->set('entity_types', $moved + $entity_types)->save();
-
-  return 'Moved the node, term and user settings of Testmode into the entity_types setting.';
 }

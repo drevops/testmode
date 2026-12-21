@@ -37,7 +37,7 @@ class TestmodeTaxonomyHooks {
       return;
     }
 
-    if (!$this->testmode->isTestMode() || !$this->testmode->getListTerm()) {
+    if (!$this->testmode->isTestMode() || !$this->testmode->getFilter('taxonomy_term')?->getSetting('overview', FALSE)) {
       return;
     }
 

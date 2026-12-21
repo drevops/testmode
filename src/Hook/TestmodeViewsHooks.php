@@ -34,10 +34,11 @@ class TestmodeViewsHooks {
       return;
     }
 
-    // Tag every view, so toggling test mode invalidates views that are already
-    // cached. The module is not for production, so 1 tag shared by all views
-    // is sufficient, although it resets views caches more often.
-    $view->element['#cache']['tags'][] = Testmode::CACHE_VIEWS;
+    // Tag every view, so toggling test mode or saving a filter or the settings
+    // invalidates views that are already cached. The module is not for
+    // production, so tags shared by all views are sufficient, although they
+    // reset views caches more often.
+    $view->element['#cache']['tags'] = array_merge($view->element['#cache']['tags'] ?? [], [Testmode::CACHE_VIEWS, 'config:testmode_filter_list', 'config:testmode.settings']);
 
     $type = $this->patternFilter->viewType((string) $view->id());
     if ($type === NULL) {
@@ -82,7 +83,7 @@ class TestmodeViewsHooks {
       return;
     }
 
-    foreach ($this->testmode->getEntityTypeIds() as $type) {
+    foreach (array_keys($this->testmode->getFilters()) as $type) {
       if ($query->hasTag('testmode_filter_' . $type)) {
         $this->patternFilter->addCondition($query, $type);
       }

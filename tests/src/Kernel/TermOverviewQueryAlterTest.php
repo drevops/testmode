@@ -67,8 +67,8 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderTermOverview')]
   public function testTermOverview(string $route_name, bool $list_term, bool $mode, array $patterns, array $expected): void {
-    $this->testmode->setPatterns('taxonomy_term', $patterns);
-    $this->testmode->setListTerm($list_term);
+    $this->setFilter('taxonomy_term', ['patterns' => $patterns]);
+    $this->setFilter('taxonomy_term', ['settings' => ['overview' => $list_term]]);
     $this->testmode->toggleTestMode($mode);
 
     $this->pushRoute($route_name);
@@ -113,8 +113,8 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
    * Tests that a tagged query that is not a select is left as it is.
    */
   public function testOtherQueryIgnored(): void {
-    $this->testmode->setPatterns('taxonomy_term', ['[TEST%']);
-    $this->testmode->setListTerm(TRUE);
+    $this->setFilter('taxonomy_term', ['patterns' => ['[TEST%']]);
+    $this->setFilter('taxonomy_term', ['settings' => ['overview' => TRUE]]);
     $this->testmode->enableTestMode();
     $this->pushRoute('entity.taxonomy_vocabulary.overview_form');
 

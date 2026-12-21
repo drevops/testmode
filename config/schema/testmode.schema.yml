@@ -4,32 +4,47 @@ testmode.settings:
   type: config_object
   label: 'Testmode settings'
   mapping:
-    list_term:
-      label: 'Flag to apply test mode to Terms Overview page'
-      type: boolean
     search_api_max_items:
       label: 'Maximum number of items that the patterns can match in a Search API view'
       type: integer
       constraints:
         Range:
           min: 1
-    entity_types:
-      label: 'Views and patterns of each content entity type, keyed by entity type ID'
+
+testmode.filter.*:
+  type: config_entity
+  label: 'Testmode filter'
+  mapping:
+    id:
+      type: machine_name
+      label: 'ID of the entity type that the filter applies to'
+    views:
+      label: 'Views, or wildcards with *'
       type: sequence
       sequence:
-        type: mapping
-        label: 'Entity type'
-        mapping:
-          views:
-            label: 'List of views'
-            type: sequence
-            sequence:
-              type: string
-          patterns:
-            label: 'List of patterns'
-            type: sequence
-            sequence:
-              type: string
-          field:
-            label: 'Field that the patterns match, empty for the label field'
-            type: string
+        type: string
+    patterns:
+      label: 'Patterns in SQL LIKE format'
+      type: sequence
+      sequence:
+        type: string
+    fields:
+      label: 'Fields that the patterns match, or wildcards with *; empty for the label field'
+      type: sequence
+      sequence:
+        type: string
+    settings:
+      type: testmode.filter_settings.[%parent.id]
+
+testmode.filter_settings.*:
+  type: mapping
+  label: 'Settings of the entity type of a filter'
+  mapping: {  }
+
+testmode.filter_settings.taxonomy_term:
+  type: mapping
+  label: 'Settings of the taxonomy term filter'
+  mapping:
+    overview:
+      type: boolean
+      label: 'Filter the terms overview page'

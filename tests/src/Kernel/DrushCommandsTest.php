@@ -27,6 +27,13 @@ use Symfony\Component\Console\Tester\CommandTester;
 class DrushCommandsTest extends TestmodeKernelTestBase {
 
   /**
+   * {@inheritdoc}
+   *
+   * @var string[]
+   */
+  protected static $modules = ['system', 'user', 'field', 'filter', 'text', 'node', 'taxonomy', 'testmode'];
+
+  /**
    * Tests that the enable and disable commands change the mode.
    *
    * @param class-string<\Drupal\testmode\Drush\Commands\TestmodeEnableCommand|\Drupal\testmode\Drush\Commands\TestmodeDisableCommand> $class
@@ -68,19 +75,25 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that the status command reports the mode and the settings as JSON.
+   * Tests that the status command reports the settings and filters as JSON.
    *
    * @param bool $mode
    *   Whether test mode is enabled.
-   * @param array<string, mixed> $settings
-   *   Values of 'testmode.settings' to save before the command runs.
+   * @param int $limit
+   *   The Search API item limit.
+   * @param array<string, array<string, mixed>> $filters
+   *   Values of filters to save before the command runs, keyed by ID.
    * @param array<string, mixed> $expected
    *   The decoded JSON output.
    */
   #[DataProvider('dataProviderStatusCommandJson')]
-  public function testStatusCommandJson(bool $mode, array $settings, array $expected): void {
+  public function testStatusCommandJson(bool $mode, int $limit, array $filters, array $expected): void {
     $this->testmode->toggleTestMode($mode);
-    $this->saveSettings($settings);
+    $this->testmode->setSearchApiMaxItems($limit);
+
+    foreach ($filters as $entity_type_id => $values) {
+      $this->setFilter($entity_type_id, $values);
+    }
 
     $tester = $this->runStatusCommand(['--format' => 'json']);
 
@@ -90,39 +103,40 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
   /**
    * Data provider for testStatusCommandJson().
    *
-   * @return array<string, array{bool, array<string, mixed>, array<string, mixed>}>
+   * @return array<string, array{bool, int, array<string, array<string, mixed>>, array<string, mixed>}>
    *   Test cases.
    */
   public static function dataProviderStatusCommandJson(): array {
+    $node = ['views' => ['content'], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []];
+    $term = ['views' => [], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => ['overview' => TRUE]];
+    $user = ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'fields' => ['mail'], 'settings' => []];
+
     return [
       'defaults, disabled' => [
         FALSE,
+        100,
         [],
         [
           'mode' => 'disabled',
-          'list_term' => TRUE,
-          'entity_types' => [
-            'node' => ['views' => ['content'], 'patterns' => ['[TEST%'], 'field' => ''],
-            'taxonomy_term' => ['views' => [], 'patterns' => ['[TEST%'], 'field' => ''],
-            'user' => ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'field' => 'mail'],
-          ],
+          'search_api_max_items' => 100,
+          'filters' => ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
         ],
       ],
       'custom, enabled' => [
         TRUE,
+        20,
         [
-          'list_term' => FALSE,
-          'entity_types' => [
-            'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%'], 'field' => ''],
-            'media' => ['views' => ['media'], 'patterns' => [], 'field' => 'name'],
-          ],
+          'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%']],
+          'media' => ['views' => ['media_*'], 'fields' => ['name']],
         ],
         [
           'mode' => 'enabled',
-          'list_term' => FALSE,
-          'entity_types' => [
-            'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%'], 'field' => ''],
-            'media' => ['views' => ['media'], 'patterns' => [], 'field' => 'name'],
+          'search_api_max_items' => 20,
+          'filters' => [
+            'media' => ['views' => ['media_*'], 'patterns' => [], 'fields' => ['name'], 'settings' => []],
+            'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%'], 'fields' => [], 'settings' => []],
+            'taxonomy_term' => $term,
+            'user' => $user,
           ],
         ],
       ],
@@ -130,20 +144,24 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that the status command renders the settings in a table.
+   * Tests that the status command renders the settings and filters in a table.
    */
   public function testStatusCommandTable(): void {
     $this->testmode->enableTestMode();
-    $this->testmode->setListTerm(FALSE);
-    $this->testmode->setViews('node', ['content', 'frontpage']);
+    $this->setFilter('taxonomy_term', ['settings' => ['overview' => FALSE]]);
+    $this->setFilter('node', ['views' => ['content', 'frontpage']]);
 
     $output = $this->runStatusCommand([])->getDisplay();
 
     $this->assertMatchesRegularExpression('/^\s*Test mode\s+enabled\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Terms overview\s+no\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Entity types\s+node: views: content, frontpage; patterns: \[TEST%; field: label\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*taxonomy_term: views: ; patterns: \[TEST%; field: label\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*user: views: user_admin_people; patterns: %example%; field: mail\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*Search API items\s+100\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*Filters\s+node: views: content, frontpage; patterns: \[TEST%; fields: label\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*taxonomy_term: views: ; patterns: \[TEST%; fields: label\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*user: views: user_admin_people; patterns: %example%; fields: mail\s*$/m', $output);
+
+    $this->setFilter('taxonomy_term', ['settings' => ['overview' => TRUE]]);
+
+    $this->assertMatchesRegularExpression('/^\s*taxonomy_term: views: ; patterns: \[TEST%; fields: label; overview\s*$/m', $this->runStatusCommand([])->getDisplay(), 'Enabled settings are listed at the end.');
   }
 
   /**
@@ -172,22 +190,6 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
       'enabled' => [TRUE, 'enabled'],
       'disabled' => [FALSE, 'disabled'],
     ];
-  }
-
-  /**
-   * Saves values of 'testmode.settings'.
-   *
-   * @param array<string, mixed> $settings
-   *   Values keyed by setting name.
-   */
-  protected function saveSettings(array $settings): void {
-    $config = $this->config('testmode.settings');
-
-    foreach ($settings as $key => $value) {
-      $config->set($key, $value);
-    }
-
-    $config->save();
   }
 
   /**

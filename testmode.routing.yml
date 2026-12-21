@@ -7,3 +7,43 @@ testmode.admin_settings:
     _permission: 'administer site configuration'
   options:
     _admin_route: TRUE
+
+entity.testmode_filter.add_page:
+  path: '/admin/config/development/testmode/filter/add'
+  defaults:
+    _controller: '\Drupal\testmode\Controller\TestmodeFilterController::addPage'
+    _title: 'Add filter'
+  requirements:
+    _entity_create_access: 'testmode_filter'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.add_form:
+  path: '/admin/config/development/testmode/filter/add/{entity_type_id}'
+  defaults:
+    _entity_form: 'testmode_filter.add'
+    _title_callback: '\Drupal\testmode\Controller\TestmodeFilterController::addTitle'
+  requirements:
+    _entity_create_access: 'testmode_filter'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.edit_form:
+  path: '/admin/config/development/testmode/filter/{testmode_filter}'
+  defaults:
+    _entity_form: 'testmode_filter.edit'
+    _title_callback: '\Drupal\Core\Entity\Controller\EntityController::editTitle'
+  requirements:
+    _entity_access: 'testmode_filter.update'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.delete_form:
+  path: '/admin/config/development/testmode/filter/{testmode_filter}/delete'
+  defaults:
+    _entity_form: 'testmode_filter.delete'
+    _title_callback: '\Drupal\Core\Entity\Controller\EntityController::deleteTitle'
+  requirements:
+    _entity_access: 'testmode_filter.delete'
+  options:
+    _admin_route: TRUE

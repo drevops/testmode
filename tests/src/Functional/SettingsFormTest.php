@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Functional;
 
-use Drupal\testmode\Testmode;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests the settings form.
+ * Tests the settings page and the filter pages.
  *
  * @group Testmode
  */
@@ -25,97 +24,131 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
   protected static $modules = ['testmode', 'entity_test'];
 
   /**
-   * Tests that the form shows the installed settings.
+   * Views used by this test.
+   *
+   * @var string[]
    */
-  public function testSettingsFormDefaults(): void {
+  public static $testViews = ['test_testmode_node', 'test_testmode_searchapi'];
+
+  /**
+   * Tests that the settings page shows the general settings and the filters.
+   */
+  public function testSettingsPage(): void {
     $this->drupalLoginAdmin();
 
     $this->drupalGet('/admin/config/development/testmode');
     $this->assertSession()->fieldValueEquals('mode', '0');
-    $this->assertSession()->pageTextContains('Entity types');
-    $this->assertSession()->pageTextContains('Content (node)');
-    $this->assertSession()->fieldValueEquals('entity_types[node][views]', 'content');
-    $this->assertSession()->fieldValueEquals('entity_types[node][patterns]', '[TEST%');
-    $this->assertSession()->fieldValueEquals('entity_types[node][field]', '');
-    $this->assertSession()->fieldValueEquals('entity_types[taxonomy_term][views]', '');
-    $this->assertSession()->fieldValueEquals('entity_types[taxonomy_term][patterns]', '[TEST%');
-    $this->assertSession()->fieldValueEquals('list_term', '1');
-    $this->assertSession()->fieldValueEquals('entity_types[user][views]', 'user_admin_people');
-    $this->assertSession()->fieldValueEquals('entity_types[user][patterns]', '%example%');
-    $this->assertSession()->fieldValueEquals('entity_types[user][field]', 'mail');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test][views]', '');
     $this->assertSession()->fieldValueEquals('search_api_max_items', '100');
+    $this->assertSession()->linkExists('Add filter');
+
+    $this->assertSession()->elementTextContains('css', 'table', 'Content (node)');
+    $this->assertSession()->elementTextContains('css', 'table', 'Taxonomy term (taxonomy_term)');
+    $this->assertSession()->elementTextContains('css', 'table', 'User (user)');
+    $this->assertSession()->elementTextContains('css', 'table', 'user_admin_people');
+    $this->assertSession()->elementTextContains('css', 'table', 'Terms overview');
+
+    $this->submitForm(['search_api_max_items' => '50'], 'Save configuration');
+    $this->assertSession()->fieldValueEquals('search_api_max_items', '50');
+    $this->assertSame(50, $this->testmode->getSearchApiMaxItems());
   }
 
   /**
-   * Tests that a submission saves the settings of every entity type.
+   * Tests adding, editing and deleting a filter.
    */
-  public function testSettingsFormSubmit(): void {
+  public function testFilterLifecycle(): void {
     $this->drupalLoginAdmin();
 
     $this->drupalGet('/admin/config/development/testmode');
+    $this->clickLink('Add filter');
+    $this->assertSession()->linkExists('Test entity (entity_test)');
+    $this->assertSession()->linkNotExists('Content (node)', 'An entity type with a filter is not offered.');
+
+    $this->clickLink('Test entity (entity_test)');
+    $this->assertSession()->pageTextContains('Add a filter for Test entity');
+    $this->assertSession()->fieldExists('fields[name]');
+    $this->assertSession()->fieldExists('fields[uuid]');
 
     $this->submitForm([
-      'entity_types[node][views]' => Testmode::arrayToMultiline(['vn1', 'vn2']),
-      'entity_types[node][patterns]' => Testmode::arrayToMultiline(['pn1', 'pn2']),
-      'entity_types[taxonomy_term][views]' => Testmode::arrayToMultiline(['vt1', 'vt2']),
-      'entity_types[taxonomy_term][patterns]' => Testmode::arrayToMultiline(['pt1', 'pt2']),
-      'list_term' => FALSE,
-      'entity_types[user][views]' => Testmode::arrayToMultiline(['vu1', 'vu2']),
-      'entity_types[user][patterns]' => Testmode::arrayToMultiline(['pu1', 'pu2']),
-      'entity_types[user][field]' => 'name',
-      'entity_types[entity_test][views]' => Testmode::arrayToMultiline(['ve1', 've2']),
-      'entity_types[entity_test][patterns]' => Testmode::arrayToMultiline(['pe1', 'pe2']),
-      'search_api_max_items' => '50',
-    ], 'Save configuration');
+      'views_other' => "entity_test_*\nfuture_view",
+      'patterns' => "[TEST%\n[QA%",
+      'fields[uuid]' => TRUE,
+      'fields_other' => 'na*',
+    ], 'Save');
 
-    $this->assertSession()->pageTextContains('The configuration options have been saved.');
+    $this->assertSession()->addressEquals('/admin/config/development/testmode');
+    $this->assertSession()->pageTextContains('Saved the Test entity filter.');
+    $this->assertSession()->pageTextContains('The wildcard entity_test_* matches no view yet.');
+    $this->assertSession()->elementTextContains('css', 'table', 'entity_test_*, future_view');
+    $this->assertSession()->elementTextContains('css', 'table', 'uuid, na*');
 
-    $expected = [
-      'entity_types[node][views]' => ['vn1', 'vn2'],
-      'entity_types[node][patterns]' => ['pn1', 'pn2'],
-      'entity_types[taxonomy_term][views]' => ['vt1', 'vt2'],
-      'entity_types[taxonomy_term][patterns]' => ['pt1', 'pt2'],
-      'entity_types[user][views]' => ['vu1', 'vu2'],
-      'entity_types[user][patterns]' => ['pu1', 'pu2'],
-      'entity_types[entity_test][views]' => ['ve1', 've2'],
-      'entity_types[entity_test][patterns]' => ['pe1', 'pe2'],
-    ];
-    foreach ($expected as $field => $lines) {
-      $this->assertSession()->fieldValueEquals($field, Testmode::arrayToMultiline($lines));
-    }
+    $filter = $this->testmode->getFilter('entity_test');
+    $this->assertNotNull($filter);
+    $this->assertSame(['entity_test_*', 'future_view'], $filter->getViews());
+    $this->assertSame(['[TEST%', '[QA%'], $filter->getPatterns());
+    $this->assertSame(['uuid', 'na*'], $filter->getFields());
 
-    $this->assertSession()->fieldValueEquals('entity_types[user][field]', 'name');
-    $this->assertSession()->fieldValueEquals('search_api_max_items', '50');
-    $this->assertSession()->checkboxNotChecked('list_term');
-    $this->assertSame(['vn1', 'vn2'], $this->testmode->getViews('node'));
-    $this->assertSame('name', $this->testmode->getField('user'));
-    $this->assertFalse($this->testmode->getListTerm());
+    $this->drupalGet('/admin/config/development/testmode/filter/entity_test');
+    $this->assertSession()->checkboxChecked('fields[uuid]');
+    $this->assertSession()->fieldValueEquals('fields_other', 'na*');
+    $this->assertSession()->fieldValueEquals('views_other', "entity_test_*\nfuture_view");
+
+    $this->submitForm(['fields[uuid]' => FALSE, 'fields_other' => ''], 'Save');
+    $this->assertSame([], $this->testmode->getFilter('entity_test')?->getFields());
+
+    $this->drupalGet('/admin/config/development/testmode/filter/add/entity_test');
+    $this->assertSession()->statusCodeEquals(404);
+
+    $this->drupalGet('/admin/config/development/testmode/filter/entity_test/delete');
+    $this->submitForm([], 'Delete');
+    $this->assertSession()->addressEquals('/admin/config/development/testmode');
+    $this->assertNull($this->testmode->getFilter('entity_test'));
+  }
+
+  /**
+   * Tests that the views picker lists SQL and Search API views of the type.
+   */
+  public function testViewsPicker(): void {
+    $this->drupalLoginAdmin();
+
+    $this->drupalGet('/admin/config/development/testmode/filter/node');
+    $this->assertSession()->checkboxChecked('views[content]');
+    $this->assertSession()->checkboxNotChecked('views[test_testmode_node]');
+    $this->assertSession()->checkboxNotChecked('views[test_testmode_searchapi]');
+    $this->assertSession()->pageTextContains('Test Testmode SearchAPI (test_testmode_searchapi), Search API');
+    $this->assertSession()->fieldNotExists('views[user_admin_people]');
+
+    $this->submitForm(['views[test_testmode_searchapi]' => TRUE], 'Save');
+    $this->assertSame(['content', 'test_testmode_searchapi'], $this->testmode->getFilter('node')?->getViews());
   }
 
   /**
    * Tests that a field the patterns cannot match is reported.
    */
-  public function testSettingsFormValidation(): void {
+  public function testFilterValidation(): void {
     $this->drupalLoginAdmin();
 
-    $this->drupalGet('/admin/config/development/testmode');
+    $this->drupalGet('/admin/config/development/testmode/filter/add/entity_test_no_label');
+    $this->submitForm(['views_other' => 'no_label_view', 'patterns' => '[TEST%'], 'Save');
 
-    $this->submitForm([
-      'entity_types[entity_test_no_label][views]' => 'no_label_view',
-    ], 'Save configuration');
+    $this->assertSession()->pageTextContains('The entity type "entity_test_no_label" has no label field, so it needs a field to match.');
+    $this->assertNull($this->testmode->getFilter('entity_test_no_label'));
 
-    $this->assertSession()->pageTextContains('The views of Entity Test without label cannot be filtered: The entity type "entity_test_no_label" has no label field, so it needs a field to match.');
-    $this->assertSame([], $this->testmode->getViews('entity_test_no_label'));
+    $this->submitForm(['views_other' => 'no_label_view', 'patterns' => '[TEST%', 'fields[name]' => TRUE], 'Save');
 
-    $this->submitForm([
-      'entity_types[entity_test_no_label][views]' => 'no_label_view',
-      'entity_types[entity_test_no_label][field]' => 'name',
-    ], 'Save configuration');
+    $this->assertSession()->pageTextContains('Saved the Entity Test without label filter.');
+    $this->assertSame(['name'], $this->testmode->getFilter('entity_test_no_label')?->getFields());
+  }
 
-    $this->assertSession()->pageTextContains('The configuration options have been saved.');
-    $this->assertSession()->fieldValueEquals('entity_types[entity_test_no_label][field]', 'name');
-    $this->assertSame(['no_label_view'], $this->testmode->getViews('entity_test_no_label'));
+  /**
+   * Tests that the filter pages need the settings permission.
+   */
+  public function testAccess(): void {
+    $this->drupalLogin($this->drupalCreateUser(['access content']));
+
+    foreach (['', '/filter/add', '/filter/add/entity_test', '/filter/node', '/filter/node/delete'] as $path) {
+      $this->drupalGet('/admin/config/development/testmode' . $path);
+      $this->assertSession()->statusCodeEquals(403);
+    }
   }
 
   /**

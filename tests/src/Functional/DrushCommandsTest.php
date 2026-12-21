@@ -38,8 +38,9 @@ class DrushCommandsTest extends TestmodeFunctionalTestBase {
     $status = $this->getOutputFromJSON();
     $this->assertIsArray($status);
     $this->assertSame('enabled', $status['mode']);
-    $this->assertSame(['views' => ['content'], 'patterns' => ['[TEST%'], 'field' => ''], $status['entity_types']['node']);
-    $this->assertSame(['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'field' => 'mail'], $status['entity_types']['user']);
+    $this->assertSame(100, $status['search_api_max_items']);
+    $this->assertSame(['views' => ['content'], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []], $status['filters']['node']);
+    $this->assertSame(['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'fields' => ['mail'], 'settings' => []], $status['filters']['user']);
 
     $this->drupalGet('/admin/config/development/testmode');
     $this->assertSession()->pageTextContains('Test mode is enabled');
