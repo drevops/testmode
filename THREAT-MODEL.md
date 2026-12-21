@@ -2,7 +2,7 @@
 <!-- threat-model-format: 1 -->
 
 ## System
-Testmode is a contributed Drupal module (`drupal/testmode`) for Drupal 11.4+ and 12 on PHP 8.3+. While a state flag says that tests are running, it narrows configured Views listings and the core taxonomy term overview page. They show only items whose title, name, mail, label or configured field matches configured SQL `LIKE` patterns. It filters views of nodes, terms, users and any other content entity type stored in SQL tables, backed by SQL or Search API.
+Testmode is a contributed Drupal module (`drupal/testmode`) for Drupal 11.5+ and 12 on PHP 8.3+. While a state flag says that tests are running, it narrows configured Views listings and the core taxonomy term overview page. They show only items whose title, name, mail, label or configured field matches configured SQL `LIKE` patterns. It filters views of nodes, terms, users and any other content entity type stored in SQL tables, backed by SQL or Search API.
 Sites install it as a development dependency (`composer require --dev drupal/testmode`), and the README says it isn't expected in production. It runs on development, CI and staging sites where Behat tests run (assumed). Such a site can be reachable from the internet (assumed). Each Drupal site is single-tenant.
 The Behat context that toggles test mode lives outside this repository, in `drevops/behat-steps` (assumed).
 Maintainers release by pushing a version tag on GitHub. `deploy.yml` pushes branches and version tags to the `DEPLOY_REMOTE` repository, which is the Drupal.org project repository (assumed). Drupal.org packages releases from that repository.
