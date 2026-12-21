@@ -179,18 +179,20 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $this->assertSame('Content (node)', (string) $form['entity_type']['#markup']);
 
-    $this->assertArrayHasKey('content', $form['views']['#options']);
-    $this->assertArrayNotHasKey('user_admin_people', $form['views']['#options'], 'Views of other entity types are left out.');
-    $this->assertSame('Content (content)', $form['views']['#options']['content']);
+    $view_options = $form['views']['#options'];
+    $this->assertIsArray($view_options);
+    $this->assertArrayNotHasKey('user_admin_people', $view_options, 'Views of other entity types are left out.');
+    $this->assertSame('Content (content)', $view_options['content'] ?? NULL);
     $this->assertSame(['content'], $form['views']['#default_value']);
     $this->assertSame('media_*' . PHP_EOL . 'future_view', $form['views_other']['#default_value']);
 
     $this->assertSame('[TEST%', $form['patterns']['#default_value']);
     $this->assertTrue($form['patterns']['#required']);
 
-    $this->assertArrayHasKey('title', $form['fields']['#options']);
-    $this->assertStringContainsString('label field', $form['fields']['#options']['title']);
-    $this->assertArrayNotHasKey('nid', $form['fields']['#options'], 'Fields the patterns cannot match are left out.');
+    $field_options = $form['fields']['#options'];
+    $this->assertIsArray($field_options);
+    $this->assertArrayNotHasKey('nid', $field_options, 'Fields the patterns cannot match are left out.');
+    $this->assertStringContainsString('label field', (string) ($field_options['title'] ?? ''));
     $this->assertSame(['title'], $form['fields']['#default_value']);
     $this->assertSame('uu*', $form['fields_other']['#default_value']);
 
