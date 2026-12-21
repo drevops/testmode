@@ -194,7 +194,9 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame(['title'], $form['fields']['#default_value']);
     $this->assertSame('uu*', $form['fields_other']['#default_value']);
 
-    $this->assertArrayNotHasKey('overview', $form['settings'], 'Content has no options of its own.');
+    $settings = $form['settings'];
+    $this->assertIsArray($settings);
+    $this->assertArrayNotHasKey('overview', $settings, 'Content has no options of its own.');
 
     $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'taxonomy_term'));
 
