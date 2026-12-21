@@ -88,7 +88,12 @@ Matching item IDs come from the same conditions, run against the entity's data t
 - An `include` or `exclude` entry without `*` names no view of the entity type.
 - `terms_overview` is on for a filter of another entity type.
 
-Problems show in `drush testmode:check` (exit 1 when there are any), the status report and a column in the filter list.
+Problems show in:
+
+- `drush testmode:check`, which exits 1 when there are any.
+- The status report.
+- A warning above the settings form that links to each filter with problems.
+- The status column of the filter list.
 
 ## Shipped filters
 
