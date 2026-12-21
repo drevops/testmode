@@ -66,6 +66,6 @@ function testmode_post_update_filters(): string {
   $config->clear('list_term')->save();
 
   return $created === []
-    ? 'Removed the 2.x settings of Testmode, which held no views or patterns.'
+    ? 'Removed the 2.x settings of Testmode. No filter was created.'
     : sprintf('Moved the 2.x settings of Testmode into the filters of: %s.', implode(', ', $created));
 }

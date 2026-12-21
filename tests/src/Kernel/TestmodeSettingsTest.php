@@ -244,11 +244,17 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
    *   and settings.
    * @param string $expected_message
    *   The expected message of the update.
+   * @param array<string, array<string, mixed>> $existing_values
+   *   Values to save on the existing filters before the update, keyed by ID.
    */
   #[DataProvider('dataProviderPostUpdateFilters')]
-  public function testPostUpdateFilters(array $stored, array $existing, array $expected, string $expected_message): void {
+  public function testPostUpdateFilters(array $stored, array $existing, array $expected, string $expected_message, array $existing_values = []): void {
     foreach (array_diff(array_keys($this->testmode->getFilters()), $existing) as $entity_type_id) {
       $this->testmode->getFilter($entity_type_id)?->delete();
+    }
+
+    foreach ($existing_values as $entity_type_id => $values) {
+      $this->setFilter($entity_type_id, $values);
     }
 
     // The 2.x keys are not in the 3.x schema, so they are written to storage.
@@ -299,7 +305,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
         ['views_node' => [], 'views_term' => [], 'list_term' => FALSE, 'views_user' => [], 'pattern_node' => [], 'pattern_term' => [], 'pattern_user' => []],
         [],
         [],
-        'Removed the 2.x settings of Testmode, which held no views or patterns.',
+        'Removed the 2.x settings of Testmode. No filter was created.',
       ],
       'empty lists, terms overview on' => [
         ['views_term' => [], 'pattern_term' => [], 'list_term' => TRUE],
@@ -310,14 +316,15 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
       'existing filter kept' => [
         $legacy_defaults,
         ['node'],
-        ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
+        ['node' => ['views' => ['frontpage'], 'patterns' => ['[KEEP%'], 'fields' => [], 'settings' => []], 'taxonomy_term' => $term, 'user' => $user],
         'Moved the 2.x settings of Testmode into the filters of: taxonomy_term, user.',
+        ['node' => ['views' => ['frontpage'], 'patterns' => ['[KEEP%']]],
       ],
       'no 2.x settings' => [
         [],
         ['node', 'taxonomy_term', 'user'],
         ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
-        'Removed the 2.x settings of Testmode, which held no views or patterns.',
+        'Removed the 2.x settings of Testmode. No filter was created.',
       ],
       'wrongly typed lists' => [
         ['views_node' => 'content', 'pattern_node' => ['a' => '[TEST%']],
