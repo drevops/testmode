@@ -243,11 +243,13 @@ Changes reach the default branch, `2.x`, through pull requests. To submit a chan
 
 4. Open a pull request against `2.x`. The pull request template prefills the description.
 
-A pull request merges after these checks pass:
+A pull request merges after its branch is up to date with `2.x` and these checks pass:
 
 - Every `Lint` and `Test` job of the `Test` workflow
 - `Audit code with CodeQL and Semgrep`, with no new CodeQL error and no new CodeQL security alert of high or critical severity
 - `codecov/project` and `codecov/patch`
+
+A pull request from a fork gets no `CODECOV_TOKEN`, so it reports no Codecov checks, and a maintainer merges it.
 
 ## Repository settings
 
