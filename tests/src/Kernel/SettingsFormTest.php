@@ -212,7 +212,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   public function testSubmitFilterForm(): void {
     $form_state = (new FormState())->setValues([
       'views' => ['content' => 'content'],
-      'views_other' => "content_*\r\n\ncontent\nmissing_*",
+      'views_other' => "conten*\r\n\ncontent\nmissing_*",
       'patterns' => " [TEST%\n[QA%",
       'fields' => ['title' => 'title'],
       'fields_other' => 'ti*',
@@ -225,7 +225,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $filter = $this->testmode->getFilter('node');
     $this->assertNotNull($filter);
-    $this->assertSame(['content', 'content_*', 'missing_*'], $filter->getViews(), 'Checked views come first, without duplicates.');
+    $this->assertSame(['content', 'conten*', 'missing_*'], $filter->getViews(), 'Checked views come first, without duplicates.');
     $this->assertSame(['[TEST%', '[QA%'], $filter->getPatterns());
     $this->assertSame(['title', 'ti*'], $filter->getFields());
 
