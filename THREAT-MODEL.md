@@ -88,8 +88,8 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - invariants:
   - I16 Every workflow sets `permissions: {}` at the top, and each job grants only the permissions it names. Enforced: `.github/workflows/*.yml` top-level and job `permissions`.
   - I17 `Test` runs on `pull_request` with `contents: read`, and every checkout sets `persist-credentials: false`. Enforced: `.github/workflows/test.yml` `on`, `jobs.*.permissions`, `actions/checkout` `with`.
-  - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`.
-  - I19 `Assign author` runs only for pull requests from this repository. Enforced: `.github/workflows/assign-author.yml` `jobs.assign-author.if`.
+  - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age, and proposes no major updates. Updates to the actions of `deploy.yml` and `draft-release-notes.yml` go in the `deploy` group with automerge off. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`, `packageRules`.
+  - I19 `Assign author` runs only for pull requests from this repository that `renovate[bot]` didn't open. A Renovate digest update of its action gets no `pull-requests: write` token before review. Enforced: `.github/workflows/assign-author.yml` `jobs.assign-author.if`.
   - I20 `Test` checks the SQLite source against a SHA-256 before it builds it. Enforced: `.github/workflows/test.yml` step `Upgrade sqlite3`.
 - sinks: the runner shell, `GITHUB_TOKEN` (`contents: write` in `draft-release-notes.yml`), `CODECOV_TOKEN`, uploaded artifacts.
 
@@ -98,11 +98,12 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - reached by: P2, P4, P7
 - input: the constraint in `scripts/.eddy-tooling-version`; patches for `drevops/eddy-tooling` in `composer.dev.json` `extra.patches`, a file the repository doesn't have; the releases of `drevops/eddy-tooling`; root files that replace the tooling's configuration.
 - invariants:
-  - I21 `scripts/eddy-tooling` installs `drevops/eddy-tooling` with the constraint in `scripts/.eddy-tooling-version`. The committed file holds `~1.5.1`, so CI and the deploy job install only 1.5.x releases. Enforced: `scripts/eddy-tooling` `manifest`; `scripts/.eddy-tooling-version`.
+  - I21 `scripts/eddy-tooling` installs `drevops/eddy-tooling` with the constraint in `scripts/.eddy-tooling-version`. The committed file holds `~1.5.2`, so CI and the deploy job install only 1.5.x releases from 1.5.2 up. Enforced: `scripts/eddy-tooling` `manifest`; `scripts/.eddy-tooling-version`.
   - I22 `scripts/eddy-tooling` installs the newest stable release (`*`) only when `scripts/.eddy-tooling-version` is missing or empty, and then writes `~X.Y.Z` of that release to the file. Enforced: `scripts/eddy-tooling` `manifest`, `pin`.
   - I23 A change to the constraint, the declared patches or the SHA-256 of a local patch file triggers a reinstall. Enforced: `scripts/eddy-tooling` `is_current`, `patch_checksums`.
   - I24 The lint and test configuration comes from the installed `drevops/eddy-tooling` release, and the repository commits no file that replaces it. A root `phpstan-baseline.neon` would add PHPStan ignores to both the build and Drupal.org GitLab CI. Enforced: `vendor/bin/eddy-assemble` from the tooling package, outside the repository.
   - I25 Distribution archives exclude `scripts`, `tests`, `.github` and the tooling configuration. Enforced: `.gitattributes`.
+  - I32 `scripts/eddy-tooling` stops before Composer runs when `composer.dev.json` declares a remote patch for `drevops/eddy-tooling` without a valid `sha256` key. composer-patches checks each download against that key. Enforced: `scripts/eddy-tooling` `manifest`, `unpinned_patches`; `cweagans/composer-patches`, outside the repository.
 - sinks: the `composer update` that `scripts/eddy-tooling` runs in CI and in the deploy job, the `vendor/bin/eddy-*` commands and the PHPCS, PHPStan, Rector and PHPUnit runs that gate CI.
 
 ### S6 Deploy pipeline
@@ -113,7 +114,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
   - I26 The deploy job runs only when `Test` concluded `success` for a `push` event from this repository. Enforced: `.github/workflows/deploy.yml` `jobs.deploy.if`.
   - I27 A version tag deploys through the `release` environment, which has required reviewers (assumed). The default branch and `.x` branches deploy without review, and `Test` starts on pushes to `[0-9]+.x` branches and tags only. Enforced: `.github/workflows/deploy.yml` `jobs.deploy.environment`; `.github/workflows/test.yml` `on.push`.
   - I28 A tag deploys only when it matches `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`, points at the tested commit and is an ancestor of the default branch. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote`.
-  - I29 A branch deploys only while the tested commit is still the branch tip, and runs of a branch deploy 1 at a time. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote` and `concurrency`.
+  - I29 A branch deploys only while the tested commit is still the branch tip, and runs of a branch deploy 1 at a time. A deploy fails when `DEPLOY_BRANCH` sends the default branch to the name of another existing branch. Enforced: `.github/workflows/deploy.yml` step `Deploy to Remote` and `concurrency`.
   - I30 The job has only `contents: read`, and the checkout keeps no credentials. The push uses pinned host keys with strict host key checking. Enforced: `.github/workflows/deploy.yml` `permissions`, `persist-credentials: false`; `src/eddy-deploy` in the tooling package, outside the repository.
 - sinks: the SSH key on the runner and the `git push` to `DEPLOY_REMOTE` by `vendor/bin/eddy-deploy`, which comes from the `drevops/eddy-tooling` release that `scripts/.eddy-tooling-version` allows.
 
