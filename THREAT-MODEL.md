@@ -24,7 +24,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - A2 Entity access on filtered queries: the module adds conditions to queries that already carry access checks. A filter that widens a query instead of narrowing it gives an attacker unpublished or restricted entities.
 - A3 The `testmode.settings` configuration and the `testmode.enabled` state flag.
 - A4 The deploy SSH key (`DEPLOY_SSH_KEY`) and push access to the Drupal.org repository: whoever pushes there ships code to every site that installs `drupal/testmode`.
-- A5 The GitHub workflow tokens: `contents: write` in `draft-release-notes.yml`, `pull-requests: write` in `assign-author.yml` and `CODECOV_TOKEN` in `test.yml`.
+- A5 The GitHub workflow tokens: `contents: write` in `draft-release-notes.yml`, `pull-requests: write` in `assign-author.yml`, `security-events: write` and `id-token: write` in `audit.yml` and `CODECOV_TOKEN` in `test.yml`.
 - A6 CI as a release gate: `deploy.yml` deploys only after `Test` passes, so the lint and test configuration from `drevops/eddy-tooling` decides what can deploy.
 
 ## Wanted
@@ -82,7 +82,7 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
 - sinks: `preg_match()` in `Testmode::matchLike`, which anchors the pattern to the whole subject, case-insensitively, and quotes every literal character; the configuration save; state.
 
 ### S4 CI workflows
-- paths: `.github/workflows/test.yml`, `.github/workflows/assign-author.yml`, `.github/workflows/draft-release-notes.yml`, `.github/release-drafter.yml`, `renovate.json`, `composer.json`, `tests/**`
+- paths: `.github/workflows/test.yml`, `.github/workflows/audit.yml`, `.github/workflows/assign-author.yml`, `.github/workflows/draft-release-notes.yml`, `.github/release-drafter.yml`, `renovate.json`, `composer.json`, `tests/**`
 - reached by: P2, P4, P7
 - input: the code of a pull request or a push; the dependency releases that CI resolves without a lock file; the action releases that Renovate proposes.
 - invariants:
@@ -91,7 +91,8 @@ The build, lint, test and deploy commands come from the `drevops/eddy-tooling` p
   - I18 Every third-party action is pinned by a full commit SHA. Renovate keeps the digests pinned, with a 3-day minimum release age, and proposes no major updates. Updates to the actions of `deploy.yml` and `draft-release-notes.yml` go in the `deploy` group with automerge off. Enforced: `.github/workflows/*.yml` `uses`; `renovate.json` `pinDigests`, `minimumReleaseAge`, `packageRules`.
   - I19 `Assign author` runs only for pull requests from this repository that `renovate[bot]` didn't open. A Renovate digest update of its action gets no `pull-requests: write` token before review. Enforced: `.github/workflows/assign-author.yml` `jobs.assign-author.if`.
   - I20 `Test` checks the SQLite source against a SHA-256 before it builds it. Enforced: `.github/workflows/test.yml` step `Upgrade sqlite3`.
-- sinks: the runner shell, `GITHUB_TOKEN` (`contents: write` in `draft-release-notes.yml`), `CODECOV_TOKEN`, uploaded artifacts.
+  - I33 `Audit` runs Scorecard, with `id-token: write`, only on pushes, the weekly schedule and branch protection changes, and never in a fork. Its CodeQL and Semgrep job also runs on pull requests, with `security-events: write`. Semgrep runs from an image pinned by digest, which Renovate doesn't update. Enforced: `.github/workflows/audit.yml` `on`, `jobs.audit-repository.if`, `jobs.*.permissions`, `SEMGREP_IMAGE`.
+- sinks: the runner shell, `GITHUB_TOKEN` (`contents: write` in `draft-release-notes.yml`, `security-events: write` in `audit.yml`), the OIDC token of the Scorecard job, the code scanning results, `CODECOV_TOKEN`, uploaded artifacts.
 
 ### S5 Tooling supply chain
 - paths: `scripts/eddy-tooling`, `scripts/.eddy-tooling-version`, `.ahoy.yml`, `.gitattributes`
