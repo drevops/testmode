@@ -377,7 +377,7 @@ class PatternFilterTest extends TestmodeKernelTestBase {
    */
   #[DataProvider('dataProviderSearchApiItemIdsLimit')]
   public function testSearchApiItemIdsLimit(int $limit, array $expected): void {
-    $this->testmode->setUserPatterns(['%@example.com']);
+    $this->testmode->setPatterns('user', ['%@example.com']);
     $this->testmode->setSearchApiMaxItems($limit);
 
     $this->assertSame($expected, $this->patternFilter->searchApiItemIds('user'));
