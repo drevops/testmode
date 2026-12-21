@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Database\Query\AlterableInterface;
+use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
@@ -13,6 +14,7 @@ use Drupal\testmode\Hook\TestmodeTaxonomyHooks;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
@@ -107,6 +109,33 @@ class TermOverviewQueryAlterTest extends TestmodeKernelTestBase {
       'overview, listed, test mode, no patterns' => ['entity.taxonomy_vocabulary.overview_form', TRUE, TRUE, [], $all],
       'other route, listed, test mode' => ['entity.taxonomy_term.canonical', TRUE, TRUE, $patterns, $all],
     ];
+  }
+
+  /**
+   * Tests that an unresolvable filter leaves the overview unfiltered.
+   */
+  public function testUnresolvableFilterLeavesOverviewUnfiltered(): void {
+    $records = [];
+    $logger = $this->createMock(LoggerInterface::class);
+    $logger->method('log')->willReturnCallback(static function (mixed $level, string|\Stringable $message, array $context = []) use (&$records): void {
+      $records[] = [$level, (string) $message, $context];
+    });
+    $this->container->get('logger.factory')->addLogger($logger);
+
+    // A field of a module that was uninstalled stays in the filter.
+    $this->setFilter('taxonomy_term', ['patterns' => ['[TEST%'], 'fields' => ['field_removed'], 'settings' => ['overview' => TRUE]]);
+    $this->testmode->enableTestMode();
+    $this->pushRoute('entity.taxonomy_vocabulary.overview_form');
+
+    $storage = $this->container->get('entity_type.manager')->getStorage('taxonomy_term');
+    $storage->resetCache();
+
+    $this->assertCount(4, $storage->loadTree('tags', 0, NULL, TRUE));
+
+    $warnings = array_values(array_filter($records, static fn(array $record): bool => $record[0] === RfcLogLevel::WARNING && ($record[2]['channel'] ?? NULL) === 'testmode'));
+    $this->assertCount(1, $warnings);
+    $this->assertSame('The terms overview is not filtered: @reason', $warnings[0][1]);
+    $this->assertSame('The entity type "taxonomy_term" has no field "field_removed".', $warnings[0][2]['@reason']);
   }
 
   /**

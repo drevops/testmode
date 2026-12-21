@@ -10,6 +10,8 @@ use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\testmode\PatternFilter;
 use Drupal\testmode\Testmode;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Filters the core taxonomy term overview by the term patterns in test mode.
@@ -20,6 +22,8 @@ class TestmodeTaxonomyHooks {
     protected Testmode $testmode,
     protected PatternFilter $patternFilter,
     protected RouteMatchInterface $routeMatch,
+    #[Autowire(service: 'logger.channel.testmode')]
+    protected LoggerInterface $logger,
   ) {
   }
 
@@ -43,7 +47,12 @@ class TestmodeTaxonomyHooks {
 
     // The term tree query selects 1 row per term from the term data table, in
     // the default language, so the condition goes on that table directly.
-    $this->patternFilter->addCondition($query, 'taxonomy_term');
+    try {
+      $this->patternFilter->addCondition($query, 'taxonomy_term');
+    }
+    catch (\InvalidArgumentException $exception) {
+      $this->logger->warning('The terms overview is not filtered: @reason', ['@reason' => $exception->getMessage()]);
+    }
   }
 
 }
