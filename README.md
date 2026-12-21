@@ -143,7 +143,7 @@ Each entity type matches its patterns against 1 column of the table that holds i
 | **Taxonomy term (taxonomy_term)** | Label | `name` in `taxonomy_term_field_data` |
 | **User (user)** | `mail` | `mail` in `users_field_data` |
 
-Each translation is a separate row in a data table, so the patterns match each translation on its own. A view listed for an entity type that can't be filtered, such as one whose field doesn't exist, stays unfiltered, and Testmode logs a warning to the `testmode` channel.
+Each translation is a separate row in a data table, so the patterns match each translation on its own. A view listed for an entity type that can't be filtered, such as one whose field doesn't exist, stays unfiltered. Testmode logs a warning to the `testmode` channel.
 
 #### Views that query the database
 
