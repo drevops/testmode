@@ -6,6 +6,7 @@ namespace Drupal\testmode;
 
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\search_api\IndexInterface;
 
 /**
@@ -26,6 +27,7 @@ class FilterListings {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected FieldPathResolver $resolver,
     protected Testmode $testmode,
+    protected ModuleHandlerInterface $moduleHandler,
   ) {
   }
 
@@ -116,7 +118,7 @@ class FilterListings {
    *   The filters, keyed by ID.
    */
   public function filtersForView(string $view_id, string $entity_type_id): array {
-    return array_filter($this->testmode->getFilters(), static fn(TestmodeFilterInterface $filter): bool => $filter->status() && $filter->getTargetEntityTypeId() === $entity_type_id && $filter->appliesToView($view_id));
+    return $this->listingFilters($entity_type_id, $view_id, static fn(TestmodeFilterInterface $filter): bool => $filter->appliesToView($view_id));
   }
 
   /**
@@ -126,7 +128,31 @@ class FilterListings {
    *   The filters, keyed by ID.
    */
   public function filtersForTermsOverview(): array {
-    return array_filter($this->testmode->getFilters(), static fn(TestmodeFilterInterface $filter): bool => $filter->status() && $filter->getTargetEntityTypeId() === 'taxonomy_term' && $filter->includesTermsOverview());
+    return $this->listingFilters('taxonomy_term', NULL, static fn(TestmodeFilterInterface $filter): bool => $filter->includesTermsOverview());
+  }
+
+  /**
+   * Gets the enabled filters of an entity type that apply to a listing.
+   *
+   * @param string $entity_type_id
+   *   The entity type that the listing lists.
+   * @param string|null $view_id
+   *   The machine name of the view, or NULL for the terms overview page.
+   * @param \Closure(\Drupal\testmode\TestmodeFilterInterface): bool $applies
+   *   Returns TRUE when the configuration of a filter selects the listing.
+   *
+   * @return \Drupal\testmode\TestmodeFilterInterface[]
+   *   The filters, keyed by ID.
+   *
+   * @see hook_testmode_listing_filters_alter()
+   */
+  protected function listingFilters(string $entity_type_id, ?string $view_id, \Closure $applies): array {
+    $available = array_filter($this->testmode->getFilters(), static fn(TestmodeFilterInterface $filter): bool => $filter->status() && $filter->getTargetEntityTypeId() === $entity_type_id);
+    $filter_ids = array_map(strval(...), array_keys(array_filter($available, $applies)));
+
+    $this->moduleHandler->alter('testmode_listing_filters', $filter_ids, $entity_type_id, $view_id);
+
+    return array_intersect_key($available, array_flip($filter_ids));
   }
 
   /**

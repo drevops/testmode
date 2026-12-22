@@ -8,6 +8,7 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\State\StateInterface;
 
 /**
@@ -33,6 +34,7 @@ class Testmode {
     protected ConfigFactoryInterface $configFactory,
     protected StateInterface $state,
     protected EntityTypeManagerInterface $entityTypeManager,
+    protected ModuleHandlerInterface $moduleHandler,
   ) {
   }
 
@@ -54,8 +56,7 @@ class Testmode {
    */
   public function enableTestMode(): Testmode {
     if (!$this->isTestMode()) {
-      $this->setMode(TRUE);
-      $this->invalidateCaches();
+      $this->changeMode(TRUE);
     }
     return $this;
   }
@@ -68,8 +69,7 @@ class Testmode {
    */
   public function disableTestMode(): Testmode {
     if ($this->isTestMode()) {
-      $this->setMode(FALSE);
-      $this->invalidateCaches();
+      $this->changeMode(FALSE);
     }
     return $this;
   }
@@ -108,6 +108,20 @@ class Testmode {
    */
   public function isTestMode(): bool {
     return (bool) $this->state->get('testmode.enabled');
+  }
+
+  /**
+   * Changes the mode, invalidates the cached views and notifies modules.
+   *
+   * @param bool $value
+   *   TRUE to enable test mode, FALSE to disable it.
+   *
+   * @see hook_testmode_mode_change()
+   */
+  protected function changeMode(bool $value): void {
+    $this->setMode($value);
+    $this->invalidateCaches();
+    $this->moduleHandler->invokeAll('testmode_mode_change', [$value]);
   }
 
   /**

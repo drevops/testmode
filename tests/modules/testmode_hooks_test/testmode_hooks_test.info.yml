@@ -1,0 +1,7 @@
+name: Testmode hooks test
+type: module
+description: 'Implements the hooks of Testmode for its tests.'
+package: Testing
+core_version_requirement: ^11.5 || ^12
+dependencies:
+  - testmode:testmode

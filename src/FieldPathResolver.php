@@ -11,6 +11,7 @@ use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\Sql\DefaultTableMapping;
 use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 
 /**
@@ -25,6 +26,7 @@ class FieldPathResolver {
     protected EntityTypeManagerInterface $entityTypeManager,
     protected EntityFieldManagerInterface $entityFieldManager,
     protected EntityTypeBundleInfoInterface $bundleInfo,
+    protected ModuleHandlerInterface $moduleHandler,
   ) {
   }
 
@@ -276,7 +278,40 @@ class FieldPathResolver {
       return NULL;
     }
 
-    $column = $columns[array_key_last($columns)];
+    return $this->columnKind($columns[array_key_last($columns)]);
+  }
+
+  /**
+   * Gets the kind of value that a column holds.
+   *
+   * @param \Drupal\testmode\FieldColumn $column
+   *   The column.
+   *
+   * @return string
+   *   A key of ConditionOperators::BY_KIND, unless a module sets another one.
+   *
+   * @see hook_testmode_field_kind_alter()
+   */
+  public function columnKind(FieldColumn $column): string {
+    $kind = $this->defaultKind($column);
+    $definition = $column->definition;
+    $property = $column->property;
+
+    $this->moduleHandler->alter('testmode_field_kind', $kind, $definition, $property);
+
+    return $kind;
+  }
+
+  /**
+   * Gets the kind of value that a column holds, from its field type.
+   *
+   * @param \Drupal\testmode\FieldColumn $column
+   *   The column.
+   *
+   * @return string
+   *   A key of ConditionOperators::BY_KIND.
+   */
+  protected function defaultKind(FieldColumn $column): string {
     $definition = $column->definition;
     $type = $definition->getType();
     $main = $column->property === $definition->getMainPropertyName();

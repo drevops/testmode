@@ -235,6 +235,42 @@ A filter names fields, bundles and views that other configuration owns, so a dep
 
 An error makes the filter match no item. The settings page lists the problems at the top of the page and in the **Status** column of the **Filters** table. The status report shows a **Testmode filters** entry, and `drush testmode:check` exits with code 1.
 
+### Extend Testmode
+
+Implement these hooks in your own module to change how Testmode works:
+
+| Hook | Use it to |
+|---|---|
+| `hook_testmode_mode_change()` | React when test mode turns on or off, such as to clear the cache of a custom listing |
+| `hook_testmode_listing_filters_alter()` | Change which filters apply to a view or to the terms overview page |
+| `hook_testmode_field_kind_alter()` | Set the operators of a field, such as **is newer than** on a custom timestamp field |
+| `hook_testmode_filter_problems_alter()` | Add your own rules to the drift check, or hide a known problem |
+
+Write each hook as a method with the `#[Hook]` attribute, in a class in your module's `src/Hook` directory:
+
+```php
+namespace Drupal\my_module\Hook;
+
+use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
+use Drupal\Core\Hook\Attribute\Hook;
+
+class MyModuleTestmodeHooks {
+
+  public function __construct(
+    protected CacheTagsInvalidatorInterface $cacheTagsInvalidator,
+  ) {
+  }
+
+  #[Hook('testmode_mode_change')]
+  public function modeChange(bool $enabled): void {
+    $this->cacheTagsInvalidator->invalidateTags(['my_module:listing']);
+  }
+
+}
+```
+
+[`testmode.api.php`](testmode.api.php) documents the parameters of each hook, with an example. It also shows how to ship filters with your module and how to filter a listing that isn't a view.
+
 ## Additional requirements
 
 None.
