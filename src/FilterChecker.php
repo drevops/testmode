@@ -130,6 +130,10 @@ class FilterChecker {
       }
     }
 
+    if ($filter->getInclude() === [] && !($entity_type_id === 'taxonomy_term' && $filter->includesTermsOverview())) {
+      $problems[] = ['severity' => self::WARNING, 'message' => 'The include list is empty, so the filter applies to no listing.'];
+    }
+
     if ($filter->includesTermsOverview() && $entity_type_id !== 'taxonomy_term') {
       $problems[] = ['severity' => self::WARNING, 'message' => 'The terms overview option has no effect, because it works only on a Taxonomy term filter.'];
     }

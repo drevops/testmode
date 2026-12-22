@@ -312,6 +312,11 @@ class FieldPathResolver {
   protected function fields(string $entity_type_id): array {
     $fields = [];
 
+    // A filter keeps its entity type ID after the module code is removed.
+    if ($this->entityTypeManager->getDefinition($entity_type_id, FALSE) === NULL) {
+      return $fields;
+    }
+
     foreach ($this->entityFieldManager->getFieldStorageDefinitions($entity_type_id) as $name => $definition) {
       try {
         $this->column($entity_type_id, (string) $name, NULL);

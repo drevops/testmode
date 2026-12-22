@@ -516,6 +516,12 @@ class TestmodeFilterForm extends EntityForm {
       return;
     }
 
+    // A disabled filter applies nowhere, so a broken one can be switched off
+    // and kept for repair.
+    if (!(bool) $form_state->getValue('status')) {
+      return;
+    }
+
     $conditions = (array) $form_state->get('conditions');
 
     if ($conditions === []) {
@@ -592,6 +598,7 @@ class TestmodeFilterForm extends EntityForm {
     $conditions = (array) $form_state->get('conditions');
     $conditions[] = ['field' => '', 'operator' => 'LIKE', 'values' => []];
     $form_state->set('conditions', $conditions);
+    $form_state->set('preview', NULL);
 
     $this->clearInput($form_state, ['conditions']);
     $form_state->setRebuild();

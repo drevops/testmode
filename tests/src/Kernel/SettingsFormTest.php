@@ -286,6 +286,24 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that a filter with a broken condition can be saved as disabled.
+   */
+  public function testDisableBrokenFilter(): void {
+    $this->saveFilter('broken', 'node', [['field_gone', 'LIKE', ['x']]], ['label' => 'Broken']);
+
+    $form_state = $this->filterFormState('node', [['field' => 'field_gone', 'operator' => 'LIKE', 'values' => ['x']]]);
+    $form_state->setValues(['label' => 'Broken', 'status' => NULL, 'conditions' => [0 => ['field' => 'field_gone', 'operator' => 'LIKE', 'values' => 'x']], 'op' => 'Save']);
+
+    $this->container->get('form_builder')->submitForm($this->filterForm('edit', 'broken'), $form_state);
+
+    $this->assertSame([], $form_state->getErrors());
+    $filter = TestmodeFilter::load('broken');
+    $this->assertNotNull($filter);
+    $this->assertFalse($filter->status());
+    $this->assertSame('field_gone', $filter->getConditions()[0]['field'], 'The broken condition is kept for repair.');
+  }
+
+  /**
    * Tests the AJAX handlers that change the conditions.
    */
   public function testConditionHandlers(): void {

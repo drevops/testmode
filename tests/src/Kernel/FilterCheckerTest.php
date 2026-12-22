@@ -96,6 +96,7 @@ class FilterCheckerTest extends TestmodeKernelTestBase {
       'bundle pattern is not checked' => ['node', [['type', 'LIKE', ['pa%']]], [], []],
       'missing view' => ['node', $title, ['include' => ['content', 'media_*'], 'exclude' => ['frontpage']], [['warning', 'The view "content" in the include list does not exist.'], ['warning', 'The view "frontpage" in the exclude list does not exist.']]],
       'view of another entity type' => ['node', $title, ['include' => ['test_testmode_user']], [['warning', 'The view "test_testmode_user" in the include list does not list Content items, so the filter never applies to it.']]],
+      'empty include list' => ['node', $title, ['include' => []], [['warning', 'The include list is empty, so the filter applies to no listing.']]],
       'terms overview on another entity type' => ['node', $title, ['terms_overview' => TRUE], [['warning', 'The terms overview option has no effect, because it works only on a Taxonomy term filter.']]],
     ];
   }
