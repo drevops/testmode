@@ -73,7 +73,7 @@ class ExtensionHooksTest extends TestmodeKernelTestBase {
    * @param string[] $expected
    *   The IDs of the filters that apply.
    */
-  #[DataProvider('dataProviderListingFilters')]
+  #[DataProvider('dataProviderViewFilters')]
   public function testViewFilters(?array $filter_ids, array $expected): void {
     $conditions = [['name', 'LIKE', ['[TEST%']]];
     $this->saveFilter('applies', 'entity_test', $conditions, ['include' => ['listing']]);
@@ -92,7 +92,7 @@ class ExtensionHooksTest extends TestmodeKernelTestBase {
    * @return array<string, array<int, string[]|null>>
    *   Test cases.
    */
-  public static function dataProviderListingFilters(): array {
+  public static function dataProviderViewFilters(): array {
     return [
       'unchanged' => [NULL, ['applies']],
       'removed' => [[], []],
