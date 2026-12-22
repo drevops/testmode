@@ -172,6 +172,41 @@ class FieldPathResolverTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests the kind of value that a field path holds.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $path
+   *   The field path.
+   * @param string|null $expected
+   *   The expected kind.
+   */
+  #[DataProvider('dataProviderKind')]
+  public function testKind(string $entity_type_id, string $path, ?string $expected): void {
+    $this->assertSame($expected, $this->resolver->kind($entity_type_id, $path));
+  }
+
+  /**
+   * Data provider for testKind().
+   *
+   * @return array<string, array<int, string|null>>
+   *   Test cases.
+   */
+  public static function dataProviderKind(): array {
+    return [
+      'text' => ['node', 'title', 'text'],
+      'number' => ['node', 'nid', 'number'],
+      'timestamp' => ['node', 'created', 'timestamp'],
+      'bundle' => ['node', 'type', 'bundle'],
+      'boolean' => ['node', 'status', 'boolean'],
+      'reference' => ['node', 'uid', 'reference'],
+      'field of a referenced entity' => ['node', 'uid.entity.mail', 'text'],
+      'list' => ['entity_test', 'field_list', 'list'],
+      'missing field' => ['node', 'field_missing', NULL],
+    ];
+  }
+
+  /**
    * Tests the label of a field path.
    *
    * @param string $path

@@ -61,19 +61,76 @@ class FilterChecker {
         $errors[] = sprintf('Condition %d: the operator "%s" is unknown.', $number, $condition['operator']);
       }
 
-      if ($condition['values'] === []) {
+      if ($condition['values'] === [] && ConditionOperators::valueCount($condition['operator']) !== 0) {
         $errors[] = sprintf('Condition %d has no values.', $number);
       }
 
-      try {
-        $this->resolver->resolve($entity_type_id, $condition['field']);
-      }
-      catch (\InvalidArgumentException $exception) {
-        $errors[] = sprintf('Condition %d: %s', $number, $exception->getMessage());
+      foreach ($this->conditionErrors($entity_type_id, $condition) as $message) {
+        $errors[] = sprintf('Condition %d: %s', $number, $message);
       }
     }
 
     return $errors;
+  }
+
+  /**
+   * Gets the problems of the field, operator and values of a condition.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param array{field: string, operator: string, values: list<string>} $condition
+   *   The condition.
+   *
+   * @return array{field?: string, operator?: string, values?: string}
+   *   A message per part with a problem. A field that does not resolve is the
+   *   only problem reported. An unknown operator and missing values are left
+   *   to the caller.
+   */
+  public function conditionErrors(string $entity_type_id, array $condition): array {
+    try {
+      $this->resolver->resolve($entity_type_id, $condition['field']);
+    }
+    catch (\InvalidArgumentException $exception) {
+      return ['field' => $exception->getMessage()];
+    }
+
+    $operator = $condition['operator'];
+    $kind = $this->resolver->kind($entity_type_id, $condition['field']);
+
+    if (!in_array($operator, TestmodeFilterInterface::OPERATORS, TRUE)) {
+      return [];
+    }
+
+    if (!in_array($operator, ConditionOperators::forKind($kind), TRUE)) {
+      return ['operator' => sprintf('The operator "%s" does not apply to %s.', $operator, $this->resolver->label($entity_type_id, $condition['field']))];
+    }
+
+    $values = $condition['values'];
+    $count = ConditionOperators::valueCount($operator);
+
+    if ($values === [] || $count === 0) {
+      return [];
+    }
+
+    if ($count === 1 && count($values) !== 1) {
+      return ['values' => 'Enter exactly 1 value.'];
+    }
+
+    if ($count === 2 && count($values) !== 2) {
+      return ['values' => 'Enter 2 values: the minimum, then the maximum.'];
+    }
+
+    foreach ($values as $value) {
+      if ($kind === 'number' && in_array($operator, ConditionOperators::NUMERIC, TRUE) && !is_numeric($value)) {
+        return ['values' => sprintf('"%s" is not a number.', $value)];
+      }
+
+      if (in_array($operator, ConditionOperators::RELATIVE_TIME, TRUE) && strtotime($value) === FALSE) {
+        return ['values' => sprintf('"%s" is not a date or a relative time, such as -1 hour.', $value)];
+      }
+    }
+
+    return [];
   }
 
   /**

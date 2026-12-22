@@ -35,7 +35,7 @@
 
 - **Filters you build** - A filter keeps the items of 1 entity type that match all of its conditions. When several filters apply to a listing, an item stays if it matches any of them.
 - **Any field** - Conditions match base fields, fields added through **Manage fields**, multi-value fields and fields of a referenced entity, such as the author's email.
-- **Patterns and exact values** - **matches** and **doesn't match** take MySQL `LIKE` patterns such as `[TEST%`. **is** and **is not** compare exact values, with checkboxes for bundles, booleans and list fields.
+- **Operators that fit the field** - Text fields offer **contains**, **starts with** and MySQL `LIKE` patterns. Numbers offer comparisons and **is between**, and dates offer **is newer than** with relative times such as `-1 hour`. Bundles, booleans and list fields show checkboxes, and reference fields suggest entities as you type.
 - **Views, Search API and the terms overview** - A filter applies to the views you check or name, with `*` wildcards and an exclude list. Views on a Search API index and the core terms overview page get filtered too.
 - **Preview** - The filter form counts the items that the conditions match and lists the newest 10.
 - **Drift check** - The settings page, the status report and `drush testmode:check` report filters that name a field, bundle or view the site doesn't have.
@@ -55,9 +55,9 @@ Testmode installs 3 filters:
 
 | Filter | Entity type | Applies to | Condition |
 |---|---|---|---|
-| **Test content** | Content | The `content` view | **Title** matches `[TEST%` |
-| **Test terms** | Taxonomy term | The terms overview page | **Name** matches `[TEST%` |
-| **Test users** | User | The `user_admin_people` view | **Email** matches `%example%` |
+| **Test content** | Content | The `content` view | **Title** matches pattern `[TEST%` |
+| **Test terms** | Taxonomy term | The terms overview page | **Name** matches pattern `[TEST%` |
+| **Test users** | User | The `user_admin_people` view | **Email** matches pattern `%example%` |
 
 The settings page needs the `administer site configuration` permission. To add a filter:
 
@@ -77,12 +77,32 @@ An item must match all the conditions of a filter. Each condition names a field 
 
 | Operator | Values | The condition is true when |
 |---|---|---|
-| **matches** | MySQL `LIKE` patterns, such as `[TEST%` | Any value matches any pattern |
-| **doesn't match** | MySQL `LIKE` patterns | No value matches any pattern, or the field is empty |
+| **contains**, **starts with**, **ends with** | Text, 1 per line. `%` and `_` match themselves | Any value contains, starts with or ends with any entry |
+| **doesn't contain** | Text, 1 per line | No value contains any entry, or the field is empty |
+| **matches pattern** | MySQL `LIKE` patterns, such as `[TEST%` | Any value matches any pattern |
+| **doesn't match pattern** | MySQL `LIKE` patterns | No value matches any pattern, or the field is empty |
 | **is** | Exact values. Bundles, booleans and list fields show checkboxes, and reference fields suggest entities as you type their names | Any value equals any entry |
 | **is not** | Exact values | No value equals any entry, or the field is empty |
+| **is empty**, **is not empty** | None | The field has no value, or has a value |
+| **is less than**, **is at most**, **is greater than**, **is at least** | 1 number | Any value compares as stated |
+| **is between** | 2 numbers: the minimum, then the maximum | Any value is in the range, both ends included |
+| **is newer than**, **is older than** | 1 date or a time relative to now, such as `2026-01-31` or `-1 hour` | Any value is after or before that time |
 
-To match either of 2 values on 1 field, enter both values in 1 condition. To keep test articles and QA pages in 1 listing, add 2 filters. The first has **Content type** is **Article** and **Title** matches `[TEST%`. The second has **Content type** is **Basic page** and **Code** matches `QA-%`.
+Each field offers only the operators that fit it:
+
+| Field | Operators |
+|---|---|
+| Text, such as **Title** or **Email** | The text operators, **is**, **is not** and the empty checks |
+| Number, such as **ID** | **is**, **is not**, the comparisons, **is between** and the empty checks |
+| Timestamp or date, such as **Authored on** | **is newer than**, **is older than** and the empty checks |
+| Boolean, such as **Published** | **is** and **is not** |
+| Bundle, such as **Content type** | **is**, **is not** and the pattern operators |
+| List | **is**, **is not**, the pattern operators and the empty checks |
+| Reference, such as **Authored by** | **is**, **is not** and the empty checks |
+
+To keep only what a test run created, use **Authored on** is newer than `-1 hour`. The time is relative to each request, so the listing keeps up as the test runs.
+
+To match either of 2 values on 1 field, enter both values in 1 condition. To keep test articles and QA pages in 1 listing, add 2 filters. The first has **Content type** is **Article** and **Title** matches pattern `[TEST%`. The second has **Content type** is **Basic page** and **Code** starts with `QA-`.
 
 The **General** section of the settings page holds the settings that apply to every filter: **Test mode** and **Maximum matching items for Search API views**.
 

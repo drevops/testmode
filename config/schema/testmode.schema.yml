@@ -61,8 +61,21 @@ testmode.filter.*:
                   - 'NOT LIKE'
                   - '='
                   - '!='
+                  - 'CONTAINS'
+                  - 'NOT CONTAINS'
+                  - 'STARTS_WITH'
+                  - 'ENDS_WITH'
+                  - 'EMPTY'
+                  - 'NOT EMPTY'
+                  - '<'
+                  - '<='
+                  - '>'
+                  - '>='
+                  - 'BETWEEN'
+                  - 'NEWER'
+                  - 'OLDER'
           values:
             type: sequence
-            label: 'Values, any of which matches; LIKE patterns for the LIKE operators'
+            label: 'Values; LIKE patterns for the LIKE operators, a date or relative time for NEWER and OLDER'
             sequence:
               type: string

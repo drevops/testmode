@@ -10,6 +10,7 @@ use Drupal\Core\Entity\EntityForm;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\testmode\ConditionOperators;
 use Drupal\testmode\Entity\TestmodeFilter;
 use Drupal\testmode\FieldPathResolver;
 use Drupal\testmode\FilterChecker;
@@ -343,7 +344,7 @@ class TestmodeFilterForm extends EntityForm {
         ];
       }
 
-      $negative = in_array($condition['operator'], ['NOT LIKE', '!='], TRUE);
+      $kind = $this->resolver->kind($entity_type_id, $condition['field']);
 
       $element['conditions'][$delta] = [
         'field' => [
@@ -363,9 +364,9 @@ class TestmodeFilterForm extends EntityForm {
           '#type' => 'select',
           '#title' => $this->t('Operator'),
           '#title_display' => 'invisible',
-          '#options' => $this->operatorOptions(),
+          '#options' => $this->operatorOptions($kind, $condition['operator']),
           '#default_value' => $condition['operator'],
-          '#description' => $negative ? $this->t('True when <strong>none</strong> of the values match, or when the field is empty.') : $this->t('True when <strong>any</strong> of the values matches.'),
+          '#description' => $this->operatorDescription($condition['operator']),
           '#ajax' => $this->ajax(),
         ],
         'values' => $this->buildValues($entity_type_id, $condition),
@@ -393,8 +394,14 @@ class TestmodeFilterForm extends EntityForm {
    *   operators, a textarea otherwise.
    */
   protected function buildValues(string $entity_type_id, array $condition): array {
-    $like = str_contains($condition['operator'], 'LIKE');
-    $choices = !$like && $condition['field'] !== '' ? $this->resolver->choices($entity_type_id, $condition['field']) : NULL;
+    $operator = $condition['operator'];
+
+    if (ConditionOperators::valueCount($operator) === 0) {
+      return ['#markup' => $this->t('No values needed.')];
+    }
+
+    $exact = in_array($operator, ['=', '!='], TRUE);
+    $choices = $exact && $condition['field'] !== '' ? $this->resolver->choices($entity_type_id, $condition['field']) : NULL;
 
     // An entity type without bundles has an empty set, which needs free text.
     if ($choices !== NULL && $choices !== []) {
@@ -423,12 +430,24 @@ class TestmodeFilterForm extends EntityForm {
       return $reference_values;
     }
 
-    if ($like) {
-      $description = $this->t('Enter 1 pattern per line. <code>%</code> matches any number of characters and <code>_</code> matches exactly 1.');
+    if (ConditionOperators::valueCount($operator) === 1) {
+      return [
+        '#type' => 'textfield',
+        '#title' => $this->t('Value'),
+        '#title_display' => 'invisible',
+        '#default_value' => $condition['values'][0] ?? '',
+        '#description' => in_array($operator, ConditionOperators::RELATIVE_TIME, TRUE)
+          ? $this->t('Enter a date, such as <code>2026-01-31</code>, or a time relative to now, such as <code>-1 hour</code> or <code>-2 days</code>.')
+          : $this->t('Enter 1 number.'),
+      ];
     }
-    else {
-      $description = $this->t('Enter 1 value per line.');
-    }
+
+    $description = match (TRUE) {
+      $operator === 'BETWEEN' => $this->t('Enter the minimum on the first line and the maximum on the second. Both are included.'),
+      in_array($operator, ['LIKE', 'NOT LIKE'], TRUE) => $this->t('Enter 1 pattern per line. <code>%</code> matches any number of characters and <code>_</code> matches exactly 1.'),
+      isset(ConditionOperators::LIKE_FORMATS[ConditionOperators::positive($operator)]) => $this->t('Enter 1 text per line. <code>%</code> and <code>_</code> match themselves.'),
+      default => $this->t('Enter 1 value per line.'),
+    };
 
     return [
       '#type' => 'textarea',
@@ -454,7 +473,7 @@ class TestmodeFilterForm extends EntityForm {
    *   entity, which the autocomplete would drop.
    */
   protected function buildReferenceValues(string $entity_type_id, array $condition): ?array {
-    if (str_contains($condition['operator'], 'LIKE') || $condition['field'] === '') {
+    if (!in_array($condition['operator'], ['=', '!='], TRUE) || $condition['field'] === '') {
       return NULL;
     }
 
@@ -600,15 +619,14 @@ class TestmodeFilterForm extends EntityForm {
     }
 
     foreach ($conditions as $delta => $condition) {
-      try {
-        $this->resolver->resolve($entity_type_id, $condition['field']);
-      }
-      catch (\InvalidArgumentException $exception) {
-        $form_state->setErrorByName('conditions][' . $delta . '][field', $condition['field'] === '' ? $this->t('Choose a field.') : $exception->getMessage());
+      $errors = $condition['field'] === '' ? ['field' => (string) $this->t('Choose a field.')] : $this->checker->conditionErrors($entity_type_id, $condition);
+
+      if ($condition['values'] === [] && ConditionOperators::valueCount($condition['operator']) !== 0) {
+        $errors += ['values' => (string) $this->t('Enter at least 1 value.')];
       }
 
-      if ($condition['values'] === []) {
-        $form_state->setErrorByName('conditions][' . $delta . '][values', $this->t('Enter at least 1 value.'));
+      foreach ($errors as $element => $message) {
+        $form_state->setErrorByName('conditions][' . $delta . '][' . $element, $message);
       }
     }
   }
@@ -896,18 +914,48 @@ class TestmodeFilterForm extends EntityForm {
   }
 
   /**
-   * Gets the operator options.
+   * Gets the operator options of a kind of field.
+   *
+   * @param string|null $kind
+   *   The kind of the field, or NULL for a field that does not resolve.
+   * @param string $current
+   *   The stored operator, which stays selectable so validation can report it.
    *
    * @return array<string, string>
    *   Operator labels keyed by operator.
    */
-  protected function operatorOptions(): array {
-    return [
-      'LIKE' => (string) $this->t('matches'),
-      'NOT LIKE' => (string) $this->t("doesn't match"),
-      '=' => (string) $this->t('is'),
-      '!=' => (string) $this->t('is not'),
-    ];
+  protected function operatorOptions(?string $kind, string $current): array {
+    $labels = ConditionOperators::labels();
+    $operators = ConditionOperators::forKind($kind);
+
+    if (!in_array($current, $operators, TRUE) && isset($labels[$current])) {
+      $operators[] = $current;
+    }
+
+    $options = [];
+    foreach ($operators as $operator) {
+      $options[$operator] = (string) $labels[$operator];
+    }
+
+    return $options;
+  }
+
+  /**
+   * Describes when an operator holds.
+   *
+   * @param string $operator
+   *   The operator.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+   *   The description.
+   */
+  protected function operatorDescription(string $operator) {
+    return match (TRUE) {
+      ConditionOperators::valueCount($operator) === 0 => $operator === 'EMPTY' ? $this->t('True when the field has no value.') : $this->t('True when the field has a value.'),
+      ConditionOperators::isNegative($operator) => $this->t('True when <strong>none</strong> of the values match, or when the field is empty.'),
+      ConditionOperators::valueCount($operator) !== NULL => $this->t('True when <strong>any</strong> value of the field satisfies it.'),
+      default => $this->t('True when <strong>any</strong> of the values matches.'),
+    };
   }
 
   /**
@@ -976,16 +1024,31 @@ class TestmodeFilterForm extends EntityForm {
    *   The submitted conditions.
    *
    * @return list<array{field: string, operator: string, values: list<string>}>
-   *   The submitted conditions. A condition whose field changed, or whose
-   *   operator changed between patterns and exact values, keeps only the
-   *   values of its new closed set.
+   *   The submitted conditions. A condition whose operator does not apply to
+   *   its field gets the first operator that does. An operator without
+   *   values drops them. A condition whose field changed, or whose operator
+   *   changed to an exact match, keeps only the values of its closed set.
    */
   protected function dropStaleChoices(string $entity_type_id, array $before, array $after): array {
     foreach ($after as $delta => $condition) {
       $previous = $before[$delta] ?? NULL;
-      $like = str_contains($condition['operator'], 'LIKE');
+      $allowed = ConditionOperators::forKind($this->resolver->kind($entity_type_id, $condition['field']));
 
-      if ($previous === NULL || $like || ($previous['field'] === $condition['field'] && !str_contains($previous['operator'], 'LIKE'))) {
+      // A field of another kind offers other operators.
+      if ($condition['field'] !== '' && !in_array($condition['operator'], $allowed, TRUE)) {
+        $condition['operator'] = $allowed[0];
+        $after[$delta]['operator'] = $allowed[0];
+      }
+
+      if (ConditionOperators::valueCount($condition['operator']) === 0) {
+        $after[$delta]['values'] = [];
+
+        continue;
+      }
+
+      $exact = in_array($condition['operator'], ['=', '!='], TRUE);
+
+      if ($previous === NULL || !$exact || ($previous['field'] === $condition['field'] && in_array($previous['operator'], ['=', '!='], TRUE))) {
         continue;
       }
 

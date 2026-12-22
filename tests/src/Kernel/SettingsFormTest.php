@@ -87,7 +87,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $this->assertSame('Content', (string) $rows['qa_pages']['entity_type']);
     $this->assertSame('All Content views except content', $rows['qa_pages']['applies_to']);
-    $this->assertSame(['Content type is Basic page', 'Authored by → Email matches %@qa.test or %@qa.dev'], $rows['qa_pages']['conditions']['data']['#items']);
+    $this->assertSame(['Content type is Basic page', 'Authored by → Email matches pattern %@qa.test or %@qa.dev'], $rows['qa_pages']['conditions']['data']['#items']);
     $this->assertSame('Enabled', (string) $rows['qa_pages']['status']['data']['#markup']);
     $this->assertSame('Disabled', (string) $rows['off']['status']['data']['#markup']);
     $this->assertSame('content', $rows['node_title']['applies_to']);
@@ -171,7 +171,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   public function testBuildEditForm(): void {
     $author = User::create(['name' => 'qa', 'mail' => 'qa@example.com']);
     $author->save();
-    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page', 'landing']], ['field_gone', 'LIKE', ['x']], ['uid', '=', [(string) $author->id()]], ['uid', '!=', ['999']]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
+    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page', 'landing']], ['field_gone', 'LIKE', ['x']], ['uid', '=', [(string) $author->id()]], ['uid', '!=', ['999']], ['created', 'NEWER', ['-1 day']], ['title', 'EMPTY', []]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
 
     $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'node_title'));
 
@@ -206,6 +206,12 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame('user', $conditions[3]['values']['#target_type']);
     $this->assertSame([(string) $author->id()], array_map(static fn($entity): string => (string) $entity->id(), $conditions[3]['values']['#default_value']));
     $this->assertSame('textarea', $conditions[4]['values']['#type'], 'An ID without an entity keeps the text box, so it is not lost.');
+    $this->assertArrayHasKey('CONTAINS', $conditions[0]['operator']['#options'], 'A text field offers the text operators.');
+    $this->assertArrayNotHasKey('NEWER', $conditions[0]['operator']['#options']);
+    $this->assertSame(['NEWER', 'OLDER', 'NOT EMPTY', 'EMPTY'], array_keys($conditions[5]['operator']['#options']), 'A timestamp offers the time operators.');
+    $this->assertSame('textfield', $conditions[5]['values']['#type']);
+    $this->assertSame('-1 day', $conditions[5]['values']['#default_value']);
+    $this->assertSame('No values needed.', (string) $conditions[6]['values']['#markup']);
   }
 
   /**
@@ -280,6 +286,8 @@ class SettingsFormTest extends TestmodeKernelTestBase {
       'no field' => [[['field' => '', 'operator' => 'LIKE', 'values' => 'x']], ['conditions][0][field' => 'Choose a field.']],
       'missing field' => [[['field' => 'field_gone', 'operator' => 'LIKE', 'values' => 'x']], ['conditions][0][field' => 'Content has no field "field_gone".']],
       'no values' => [[['field' => 'title', 'operator' => 'LIKE', 'values' => " \n"]], ['conditions][0][values' => 'Enter at least 1 value.']],
+      'operator of another kind of field' => [[['field' => 'title', 'operator' => 'NEWER', 'values' => '-1 hour']], ['conditions][0][operator' => 'The operator "NEWER" does not apply to Title.']],
+      'not a number' => [[['field' => 'nid', 'operator' => '>', 'values' => 'abc']], ['conditions][0][values' => '"abc" is not a number.']],
     ];
   }
 
@@ -345,6 +353,10 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'type', 'operator' => '=', 'values' => '[A%']]]);
     $form_object->refreshSubmit($form, $form_state);
     $this->assertSame([['field' => 'type', 'operator' => '=', 'values' => []]], $form_state->get('conditions'), 'A changed field keeps only the values of its closed set.');
+
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'created', 'operator' => 'LIKE', 'values' => 'x']]]);
+    $form_object->refreshSubmit($form, $form_state);
+    $this->assertSame('NEWER', $form_state->get('conditions')[0]['operator'], 'A field of another kind gets its first operator.');
 
     $form_state->setValues(['entity_type' => 'taxonomy_term', 'conditions' => []]);
     $form_object->refreshSubmit($form, $form_state);

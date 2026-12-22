@@ -256,6 +256,61 @@ class FieldPathResolver {
   }
 
   /**
+   * Gets the kind of value that a field path holds.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $path
+   *   The field path.
+   *
+   * @return string|null
+   *   'bundle', 'reference', 'boolean', 'list', 'timestamp', 'datetime',
+   *   'number' or 'text', which select the operators of a condition. NULL when
+   *   the path does not resolve.
+   */
+  public function kind(string $entity_type_id, string $path): ?string {
+    try {
+      $columns = $this->resolve($entity_type_id, $path);
+    }
+    catch (\InvalidArgumentException) {
+      return NULL;
+    }
+
+    $column = $columns[array_key_last($columns)];
+    $definition = $column->definition;
+    $type = $definition->getType();
+    $main = $column->property === $definition->getMainPropertyName();
+
+    if ($main && $this->storage($column->entityTypeId)[0]->getKey('bundle') === $definition->getName()) {
+      return 'bundle';
+    }
+
+    if ($column->property === 'target_id' && $this->targetEntityTypeId($definition) !== NULL) {
+      return 'reference';
+    }
+
+    if ($main && $type === 'boolean') {
+      return 'boolean';
+    }
+
+    if ($main && str_starts_with($type, 'list_')) {
+      return 'list';
+    }
+
+    if (in_array($type, ['created', 'changed', 'timestamp'], TRUE)) {
+      return 'timestamp';
+    }
+
+    if (in_array($type, ['datetime', 'daterange'], TRUE)) {
+      return 'datetime';
+    }
+
+    $column_type = $definition->getColumns()[$column->property]['type'] ?? '';
+
+    return in_array($column_type, ['int', 'serial', 'float', 'numeric'], TRUE) ? 'number' : 'text';
+  }
+
+  /**
    * Gets the entity type that a field path references.
    *
    * @param string $entity_type_id

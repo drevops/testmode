@@ -142,7 +142,8 @@ class TestmodeFilterTest extends TestmodeKernelTestBase {
   public static function dataProviderSchema(): array {
     return [
       'valid' => [[['field' => 'mail', 'operator' => 'NOT LIKE', 'values' => ['%@example.com']]], TRUE],
-      'unknown operator' => [[['field' => 'mail', 'operator' => 'CONTAINS', 'values' => ['example']]], FALSE],
+      'unknown operator' => [[['field' => 'mail', 'operator' => 'REGEXP', 'values' => ['example']]], FALSE],
+      'operator added in 3.x' => [[['field' => 'created', 'operator' => 'NEWER', 'values' => ['-1 hour']]], TRUE],
     ];
   }
 

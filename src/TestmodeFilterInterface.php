@@ -18,10 +18,27 @@ interface TestmodeFilterInterface extends ConfigEntityInterface {
   /**
    * The condition operators.
    *
-   * A negative operator holds when none of the values match, including when
-   * the field has no value.
+   * @see \Drupal\testmode\ConditionOperators
    */
-  public const OPERATORS = ['LIKE', 'NOT LIKE', '=', '!='];
+  public const OPERATORS = [
+    'LIKE',
+    'NOT LIKE',
+    '=',
+    '!=',
+    'CONTAINS',
+    'NOT CONTAINS',
+    'STARTS_WITH',
+    'ENDS_WITH',
+    'EMPTY',
+    'NOT EMPTY',
+    '<',
+    '<=',
+    '>',
+    '>=',
+    'BETWEEN',
+    'NEWER',
+    'OLDER',
+  ];
 
   /**
    * Gets the ID of the entity type that the filter applies to.
@@ -102,7 +119,8 @@ interface TestmodeFilterInterface extends ConfigEntityInterface {
    *   The conditions, all of which an item matches. 'field' is a field path,
    *   such as 'title', 'body.summary' or 'uid.entity.mail', 'operator' is 1 of
    *   self::OPERATORS and 'values' holds patterns in SQL LIKE format for the
-   *   LIKE operators and plain values otherwise.
+   *   'LIKE' operators, a date or relative time for 'NEWER' and 'OLDER', and
+   *   plain values otherwise.
    */
   public function getConditions(): array;
 

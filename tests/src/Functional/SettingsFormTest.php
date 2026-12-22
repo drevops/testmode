@@ -47,9 +47,9 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
 
     $table = $this->assertSession()->elementExists('css', 'table');
     $this->assertStringContainsString('Test content', $table->getText());
-    $this->assertStringContainsString('Title matches [TEST%', $table->getText());
+    $this->assertStringContainsString('Title matches pattern [TEST%', $table->getText());
     $this->assertStringContainsString('The terms overview page', $table->getText());
-    $this->assertStringContainsString('Email matches %example%', $table->getText());
+    $this->assertStringContainsString('Email matches pattern %example%', $table->getText());
 
     $this->submitForm(['search_api_max_items' => '50'], 'Save configuration');
     $this->assertSession()->fieldValueEquals('search_api_max_items', '50');
@@ -90,7 +90,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
 
     $this->assertSession()->addressEquals('/admin/config/development/testmode');
     $this->assertSession()->pageTextContains('Saved the QA entities filter.');
-    $this->assertSession()->pageTextContains("User ID → Name doesn't match %admin%");
+    $this->assertSession()->pageTextContains("User ID → Name doesn't match pattern %admin%");
 
     $filter = TestmodeFilter::load('qa_entities');
     $this->assertNotNull($filter);

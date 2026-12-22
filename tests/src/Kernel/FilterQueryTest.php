@@ -74,7 +74,7 @@ class FilterQueryTest extends TestmodeKernelTestBase {
 
     EntityTest::create(['name' => '[TEST] One', 'field_text' => ['QA-1', 'x'], 'user_id' => $qa->id()])->save();
     EntityTest::create(['name' => 'Two', 'field_text' => ['y'], 'user_id' => $editor->id()])->save();
-    EntityTest::create(['user_id' => $qa->id()])->save();
+    EntityTest::create(['user_id' => $qa->id(), 'created' => strtotime('2000-01-01')])->save();
     EntityTest::create(['name' => '[TEST] Four', 'user_id' => $editor->id()])->save();
 
     $entity = EntityTestMul::create(['name' => '[TEST] English', 'field_tags' => ['alpha'], 'field_shared' => 'qa']);
@@ -123,6 +123,19 @@ class FilterQueryTest extends TestmodeKernelTestBase {
       'negative reference' => ['entity_test', [[['user_id.entity.mail', '!=', ['qa@example.com']]]], ['2', '4']],
       'conditions AND' => ['entity_test', [[['name', 'LIKE', ['[TEST%']], ['user_id.entity.mail', 'LIKE', ['%@example.com']]]], ['1']],
       'filters OR' => ['entity_test', [[['name', '=', ['Two']]], [['field_text', 'LIKE', ['QA-%']]]], ['1', '2']],
+      'contains' => ['entity_test', [[['name', 'CONTAINS', ['TEST']]]], ['1', '4']],
+      'contains matches % literally' => ['entity_test', [[['name', 'CONTAINS', ['%']]]], []],
+      "doesn't contain keeps empty values" => ['entity_test', [[['name', 'NOT CONTAINS', ['TEST']]]], ['2', '3']],
+      'starts with' => ['entity_test', [[['name', 'STARTS_WITH', ['[TEST]']]]], ['1', '4']],
+      'ends with' => ['entity_test', [[['name', 'ENDS_WITH', ['Four']]]], ['4']],
+      'is empty on the main table' => ['entity_test', [[['name', 'EMPTY', []]]], ['3']],
+      'is empty on a dedicated table' => ['entity_test', [[['field_text', 'EMPTY', []]]], ['3', '4']],
+      'is not empty on a dedicated table' => ['entity_test', [[['field_text', 'NOT EMPTY', []]]], ['1', '2']],
+      'greater than' => ['entity_test', [[['id', '>', ['2']]]], ['3', '4']],
+      'at most' => ['entity_test', [[['id', '<=', ['1']]]], ['1']],
+      'between includes both ends' => ['entity_test', [[['id', 'BETWEEN', ['2', '3']]]], ['2', '3']],
+      'newer than a relative time' => ['entity_test', [[['created', 'NEWER', ['-1 hour']]]], ['1', '2', '4']],
+      'older than a date' => ['entity_test', [[['created', 'OLDER', ['2010-01-01']]]], ['3']],
       'translations on the main table' => ['entity_test_mul', [[['name', 'LIKE', ['[TEST%']]]], ['1:en', '2:fr']],
       'translations of a dedicated field' => ['entity_test_mul', [[['field_tags', '=', ['alpha']]]], ['1:en', '2:fr']],
       'untranslatable field on every translation' => ['entity_test_mul', [[['field_shared', '=', ['qa']]]], ['1:en', '1:fr']],

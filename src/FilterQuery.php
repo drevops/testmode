@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\testmode;
 
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\ConditionInterface;
 use Drupal\Core\Database\Query\SelectInterface;
@@ -27,6 +28,7 @@ class FilterQuery {
     protected FilterChecker $checker,
     protected EntityTypeManagerInterface $entityTypeManager,
     protected Testmode $testmode,
+    protected TimeInterface $time,
     #[Autowire(service: 'logger.channel.testmode')]
     protected LoggerInterface $logger,
   ) {
@@ -255,31 +257,24 @@ class FilterQuery {
    */
   protected function rowCondition(SelectInterface $query, string $alias, string $entity_type_id, array $condition): ConditionInterface {
     $columns = $this->resolver->resolve($entity_type_id, $condition['field']);
-    $like = str_contains($condition['operator'], 'LIKE');
-    $negative = in_array($condition['operator'], ['NOT LIKE', '!='], TRUE);
+    $operator = ConditionOperators::positive($condition['operator']);
+    $negative = ConditionOperators::isNegative($condition['operator']);
 
     if (count($columns) === 1 && $columns[0]->inMainTable) {
       $expression = $alias . '.' . $columns[0]->column;
 
       if (!$negative) {
-        return $this->valueCondition($query, $expression, $like, $condition['values']);
-      }
-
-      $none = $query->andConditionGroup();
-      if ($like) {
-        foreach ($condition['values'] as $value) {
-          $none->condition($expression, $value, 'NOT LIKE');
-        }
-      }
-      else {
-        $none->condition($expression, $condition['values'], 'NOT IN');
+        return $this->valueCondition($query, $expression, $operator, $condition['values'], $columns[0]);
       }
 
       // An empty field matches no value.
-      return $query->orConditionGroup()->isNull($expression)->condition($none);
+      $group = $query->orConditionGroup()->isNull($expression);
+      $none = $this->noneCondition($query, $expression, $operator, $condition['values']);
+
+      return $none instanceof ConditionInterface ? $group->condition($none) : $group;
     }
 
-    $subquery = $this->subquery($alias, $entity_type_id, $columns, $like, $condition['values']);
+    $subquery = $this->subquery($alias, $entity_type_id, $columns, $operator, $condition['values']);
     $group = $query->andConditionGroup();
 
     return $negative ? $group->notExists($subquery) : $group->exists($subquery);
@@ -294,22 +289,22 @@ class FilterQuery {
    *   The entity type ID.
    * @param non-empty-list<\Drupal\testmode\FieldColumn> $columns
    *   The columns of the field path.
-   * @param bool $like
-   *   TRUE to match the values as LIKE patterns.
+   * @param string $operator
+   *   The positive operator.
    * @param string[] $values
    *   The values.
    *
    * @return \Drupal\Core\Database\Query\SelectInterface
-   *   The subquery, which selects a row when the value of the outer row
-   *   matches any value.
+   *   The subquery, which selects a row when a value of the outer row
+   *   satisfies the operator.
    */
-  protected function subquery(string $alias, string $entity_type_id, array $columns, bool $like, array $values): SelectInterface {
+  protected function subquery(string $alias, string $entity_type_id, array $columns, string $operator, array $values): SelectInterface {
     $outer_id = $this->field($alias, $this->resolver->idColumn($entity_type_id));
     $value = $columns[array_key_last($columns)];
 
     $subquery = $this->database->select($value->table, 'tm_value');
     $subquery->addExpression('1');
-    $subquery->condition($this->valueCondition($subquery, 'tm_value.' . $value->column, $like, $values));
+    $subquery->condition($this->valueCondition($subquery, 'tm_value.' . $value->column, $operator, $values, $value));
 
     if ($value->dedicated) {
       $subquery->condition('tm_value.deleted', 0);
@@ -387,31 +382,133 @@ class FilterQuery {
   }
 
   /**
-   * Builds the condition that a column matches any value.
+   * Builds the condition that a column satisfies a positive operator.
    *
    * @param \Drupal\Core\Database\Query\SelectInterface $query
    *   The query that the condition is for.
    * @param string $expression
    *   The column, qualified with its table alias.
-   * @param bool $like
-   *   TRUE to match the values as LIKE patterns.
+   * @param string $operator
+   *   The positive operator.
+   * @param string[] $values
+   *   The values.
+   * @param \Drupal\testmode\FieldColumn $column
+   *   The column, which sets the format of a date.
+   *
+   * @return \Drupal\Core\Database\Query\ConditionInterface
+   *   The condition, which holds when any value satisfies the operator.
+   *
+   * @throws \InvalidArgumentException
+   *   When the operator is unknown or a date does not parse.
+   */
+  protected function valueCondition(SelectInterface $query, string $expression, string $operator, array $values, FieldColumn $column): ConditionInterface {
+    if (isset(ConditionOperators::LIKE_FORMATS[$operator])) {
+      $group = $query->orConditionGroup();
+
+      foreach ($this->likePatterns($operator, $values) as $pattern) {
+        $group->condition($expression, $pattern, 'LIKE');
+      }
+
+      return $group;
+    }
+
+    $group = $query->andConditionGroup();
+    $first = $values[0] ?? '';
+
+    return match ($operator) {
+      '=' => $group->condition($expression, $values, 'IN'),
+      'NOT EMPTY' => $group->isNotNull($expression),
+      '<', '<=', '>', '>=' => $group->condition($expression, $first, $operator),
+      'BETWEEN' => $group->condition($expression, [$first, $values[1] ?? ''], 'BETWEEN'),
+      'NEWER' => $group->condition($expression, $this->threshold($column, $first), '>'),
+      'OLDER' => $group->condition($expression, $this->threshold($column, $first), '<'),
+      default => throw new \InvalidArgumentException(sprintf('The operator "%s" is unknown.', $operator)),
+    };
+  }
+
+  /**
+   * Builds the condition that no value satisfies a positive operator.
+   *
+   * @param \Drupal\Core\Database\Query\SelectInterface $query
+   *   The query that the condition is for.
+   * @param string $expression
+   *   The column, qualified with its table alias.
+   * @param string $operator
+   *   The positive counterpart of a negative operator.
    * @param string[] $values
    *   The values.
    *
-   * @return \Drupal\Core\Database\Query\ConditionInterface
-   *   The condition.
+   * @return \Drupal\Core\Database\Query\ConditionInterface|null
+   *   The condition, or NULL when a value that is not NULL never qualifies,
+   *   as for 'EMPTY'.
    */
-  protected function valueCondition(SelectInterface $query, string $expression, bool $like, array $values): ConditionInterface {
-    if (!$like) {
-      return $query->andConditionGroup()->condition($expression, $values, 'IN');
+  protected function noneCondition(SelectInterface $query, string $expression, string $operator, array $values): ?ConditionInterface {
+    if ($operator === 'NOT EMPTY') {
+      return NULL;
     }
 
-    $group = $query->orConditionGroup();
-    foreach ($values as $value) {
-      $group->condition($expression, $value, 'LIKE');
+    $group = $query->andConditionGroup();
+
+    if ($operator === '=') {
+      return $group->condition($expression, $values, 'NOT IN');
+    }
+
+    foreach ($this->likePatterns($operator, $values) as $pattern) {
+      $group->condition($expression, $pattern, 'NOT LIKE');
     }
 
     return $group;
+  }
+
+  /**
+   * Gets the LIKE patterns of a text operator.
+   *
+   * @param string $operator
+   *   'LIKE', 'CONTAINS', 'STARTS_WITH' or 'ENDS_WITH'.
+   * @param string[] $values
+   *   The values.
+   *
+   * @return string[]
+   *   The values as given for 'LIKE', escaped and wrapped otherwise, so '%'
+   *   and '_' in a value match themselves.
+   */
+  protected function likePatterns(string $operator, array $values): array {
+    $format = ConditionOperators::LIKE_FORMATS[$operator] ?? '';
+
+    if ($format === '') {
+      return $values;
+    }
+
+    return array_map(fn(string $value): string => sprintf($format, $this->database->escapeLike($value)), $values);
+  }
+
+  /**
+   * Converts a date or relative time to the stored format of a column.
+   *
+   * @param \Drupal\testmode\FieldColumn $column
+   *   The column.
+   * @param string $value
+   *   A date, or a time relative to the request, such as '-1 hour'.
+   *
+   * @return int|string
+   *   A timestamp, or a UTC date string for a datetime or date range field.
+   *
+   * @throws \InvalidArgumentException
+   *   When the value does not parse.
+   */
+  protected function threshold(FieldColumn $column, string $value): int|string {
+    $time = strtotime($value, $this->time->getRequestTime());
+
+    if ($time === FALSE) {
+      throw new \InvalidArgumentException(sprintf('"%s" is not a date or a relative time.', $value));
+    }
+
+    if (!in_array($column->definition->getType(), ['datetime', 'daterange'], TRUE)) {
+      return $time;
+    }
+
+    // The storage formats of the datetime module, which may be uninstalled.
+    return gmdate($column->definition->getSetting('datetime_type') === 'date' ? 'Y-m-d' : 'Y-m-d\TH:i:s', $time);
   }
 
   /**

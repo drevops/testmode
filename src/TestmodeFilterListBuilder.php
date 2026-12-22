@@ -156,20 +156,21 @@ class TestmodeFilterListBuilder extends ConfigEntityListBuilder {
    *   The condition.
    *
    * @return string
-   *   The field label, the operator and the values, as 'Title matches [TEST%'.
+   *   The field label, the operator and the values, as 'Title matches
+   *   pattern [TEST%'.
    */
   protected function conditionText(string $entity_type_id, array $condition): string {
-    $operators = [
-      'LIKE' => $this->t('matches'),
-      'NOT LIKE' => $this->t("doesn't match"),
-      '=' => $this->t('is'),
-      '!=' => $this->t('is not'),
-    ];
+    $operator = $condition['operator'];
+    $label = sprintf('%s %s', $this->resolver->label($entity_type_id, $condition['field']), ConditionOperators::labels()[$operator] ?? $operator);
 
-    $choices = str_contains($condition['operator'], 'LIKE') ? NULL : $this->resolver->choices($entity_type_id, $condition['field']);
+    if (ConditionOperators::valueCount($operator) === 0) {
+      return $label;
+    }
+
+    $choices = in_array($operator, ['=', '!='], TRUE) ? $this->resolver->choices($entity_type_id, $condition['field']) : NULL;
     $values = array_map(static fn(string $value): string => $choices[$value] ?? $value, $condition['values']);
 
-    return sprintf('%s %s %s', $this->resolver->label($entity_type_id, $condition['field']), $operators[$condition['operator']] ?? $condition['operator'], implode(' or ', $values));
+    return sprintf('%s %s', $label, implode($operator === 'BETWEEN' ? ' and ' : ' or ', $values));
   }
 
   /**
