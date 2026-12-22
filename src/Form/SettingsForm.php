@@ -11,6 +11,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
+use Drupal\testmode\ConfigOverride;
 use Drupal\testmode\FilterChecker;
 use Drupal\testmode\Testmode;
 use Drupal\testmode\TestmodeFilterInterface;
@@ -26,6 +27,7 @@ class SettingsForm extends ConfigFormBase {
     protected Testmode $testmode,
     protected EntityTypeManagerInterface $entityTypeManager,
     protected FilterChecker $checker,
+    protected ConfigOverride $configOverride,
   ) {
     parent::__construct($config_factory, $typedConfigManager);
   }
@@ -73,6 +75,8 @@ class SettingsForm extends ConfigFormBase {
       '#required' => TRUE,
       '#default_value' => $this->testmode->getSearchApiMaxItems(),
     ];
+
+    $form['config_overrides'] = $this->buildConfigOverrides();
 
     $form = parent::buildForm($form, $form_state);
 
@@ -133,6 +137,35 @@ class SettingsForm extends ConfigFormBase {
         'warning' => $this->t('Warning message'),
       ],
       '#weight' => -100,
+    ];
+  }
+
+  /**
+   * Builds the read-only list of the config overrides that apply.
+   *
+   * @return array<string, mixed>
+   *   A details element with a table of the overridden values, or an empty
+   *   array when test mode is off or no override is declared.
+   */
+  protected function buildConfigOverrides(): array {
+    $values = $this->configOverride->getOverriddenValues();
+
+    if ($values === [] || !$this->testmode->isTestMode()) {
+      return [];
+    }
+
+    $rows = array_map(static fn(array $value): array => [$value['config'], $value['key'], (string) json_encode($value['value'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE)], $values);
+
+    return [
+      '#type' => 'details',
+      '#title' => $this->t('Config overrides'),
+      '#description' => $this->t('Test mode overrides these values. To change them, edit <code>@setting</code> in <code>settings.php</code>.', ['@setting' => sprintf("\$settings['%s']", ConfigOverride::SETTINGS_KEY)]),
+      '#open' => TRUE,
+      'table' => [
+        '#type' => 'table',
+        '#header' => [$this->t('Config'), $this->t('Key'), $this->t('Value')],
+        '#rows' => $rows,
+      ],
     ];
   }
 

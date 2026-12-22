@@ -137,6 +137,8 @@ The overrides apply from the next request after test mode turns on, and stop aft
 
 Testmode keeps the overrides out of the stored configuration, so `drush config:export` writes the stored values. A `$config` override of the same key in `settings.php` takes precedence over a Testmode override.
 
+While test mode is on, the settings page lists each overridden key and its value under **Config overrides**, read-only. Administrators see every value there, so keep secrets such as an SMTP password out of the overrides.
+
 ### Upgrade from 2.x
 
 Run `drush updatedb` after you update to 3.x. The update writes the 2.x settings into the 3 installed filters:

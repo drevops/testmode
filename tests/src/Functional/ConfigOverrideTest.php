@@ -64,4 +64,21 @@ class ConfigOverrideTest extends TestmodeFunctionalTestBase {
     $this->assertSame('Stored site name', $this->config('system.site')->get('name'));
   }
 
+  /**
+   * Tests that the settings page lists the overrides only in test mode.
+   */
+  public function testSettingsPage(): void {
+    $this->drupalLoginAdmin();
+
+    $this->drupalGet('/admin/config/development/testmode');
+    $this->assertSession()->pageTextNotContains('Config overrides');
+
+    $this->testmode->enableTestMode();
+
+    $this->drupalGet('/admin/config/development/testmode');
+    $this->assertSession()->pageTextContains('Config overrides');
+    $this->assertSession()->elementTextContains('css', '[data-drupal-selector="edit-config-overrides"] table', 'system.site');
+    $this->assertSession()->elementTextContains('css', '[data-drupal-selector="edit-config-overrides"] table', '"Testmode site name"');
+  }
+
 }

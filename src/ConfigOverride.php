@@ -50,6 +50,25 @@ class ConfigOverride implements ConfigFactoryOverrideInterface {
   }
 
   /**
+   * Gets the declared overrides as 1 entry per overridden value.
+   *
+   * @return list<array{config: string, key: string, value: mixed}>
+   *   The config name, the key with nested keys joined by '.', and the value.
+   *   A list or an empty array is 1 value.
+   */
+  public function getOverriddenValues(): array {
+    $values = [];
+
+    foreach ($this->getOverrides() as $name => $data) {
+      foreach (self::flatten($data) as $key => $value) {
+        $values[] = ['config' => $name, 'key' => $key, 'value' => $value];
+      }
+    }
+
+    return $values;
+  }
+
+  /**
    * {@inheritdoc}
    *
    * @param string[] $names
@@ -100,6 +119,34 @@ class ConfigOverride implements ConfigFactoryOverrideInterface {
     }
 
     return $metadata;
+  }
+
+  /**
+   * Flattens nested override data into values keyed by dotted key.
+   *
+   * @param array<int|string, mixed> $data
+   *   The override data of 1 config name.
+   * @param string $prefix
+   *   The dotted key of $data.
+   *
+   * @return array<string, mixed>
+   *   The values, keyed by dotted key.
+   */
+  protected static function flatten(array $data, string $prefix = ''): array {
+    $values = [];
+
+    foreach ($data as $key => $value) {
+      $path = $prefix . $key;
+
+      if (is_array($value) && $value !== [] && !array_is_list($value)) {
+        $values += self::flatten($value, $path . '.');
+        continue;
+      }
+
+      $values[$path] = $value;
+    }
+
+    return $values;
   }
 
   /**

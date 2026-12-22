@@ -9,6 +9,7 @@ use Drupal\Core\Routing\RouteMatch;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
+use Drupal\testmode\ConfigOverride;
 use Drupal\testmode\Controller\FieldAutocompleteController;
 use Drupal\testmode\Entity\TestmodeFilter;
 use Drupal\testmode\Form\SettingsForm;
@@ -93,6 +94,67 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame('content', $rows['node_title']['applies_to']);
     $this->assertSame('The terms overview page', $rows['taxonomy_term_name']['applies_to']);
     $this->assertArrayHasKey('duplicate', $rows['qa_pages']['operations']['data']['#links']);
+  }
+
+  /**
+   * Tests the read-only list of config overrides on the settings page.
+   *
+   * @param bool $mode
+   *   Whether test mode is on.
+   * @param mixed $overrides
+   *   The value of the overrides setting.
+   * @param list<array{0: string, 1: string, 2: string}> $expected
+   *   The expected rows, or an empty array when the list is hidden.
+   */
+  #[DataProvider('dataProviderConfigOverrides')]
+  public function testConfigOverrides(bool $mode, mixed $overrides, array $expected): void {
+    $this->setSetting(ConfigOverride::SETTINGS_KEY, $overrides);
+    $this->testmode->toggleTestMode($mode);
+
+    $form = $this->container->get('form_builder')->getForm(SettingsForm::class);
+
+    if ($expected === []) {
+      $this->assertArrayNotHasKey('#type', $form['config_overrides']);
+
+      return;
+    }
+
+    $this->assertSame('details', $form['config_overrides']['#type']);
+    $this->assertStringContainsString(ConfigOverride::SETTINGS_KEY, (string) $form['config_overrides']['#description']);
+    $this->assertSame($expected, $form['config_overrides']['table']['#rows']);
+  }
+
+  /**
+   * Data provider for testConfigOverrides().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderConfigOverrides(): array {
+    $overrides = [
+      'system.site' => ['mail' => 'qa@example.com', 'page' => ['front' => '/qa']],
+      'honeypot.settings' => ['time_limit' => 0, 'protect_all_forms' => FALSE, 'form_settings' => ['user_register_form' => TRUE]],
+      'system.performance' => ['css' => ['preprocess' => NULL], 'stale' => [], 'list' => ['a', 'b']],
+    ];
+
+    return [
+      'test mode on' => [
+        TRUE,
+        $overrides,
+        [
+          ['system.site', 'mail', '"qa@example.com"'],
+          ['system.site', 'page.front', '"/qa"'],
+          ['honeypot.settings', 'time_limit', '0'],
+          ['honeypot.settings', 'protect_all_forms', 'false'],
+          ['honeypot.settings', 'form_settings.user_register_form', 'true'],
+          ['system.performance', 'css.preprocess', 'null'],
+          ['system.performance', 'stale', '[]'],
+          ['system.performance', 'list', '["a","b"]'],
+        ],
+      ],
+      'test mode off' => [FALSE, $overrides, []],
+      'test mode on, no overrides' => [TRUE, NULL, []],
+    ];
   }
 
   /**
