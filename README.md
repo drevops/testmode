@@ -1,9 +1,11 @@
 <div align="center">
   <a href="" rel="noopener">
-  <img width=200px height=200px src="logo.png" alt="Testmode logo"></a>
+  <img width=500px src=".github/assets/logo.png" alt="Testmode logo"></a>
 </div>
 
 <h1 align="center">Testmode</h1>
+
+<p align="center"><strong>Hide real content from Drupal tests</strong></p>
 
 <div align="center">
 

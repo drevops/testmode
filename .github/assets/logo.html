@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Testmode logo</title>
+<!-- Render at a 1984x840 viewport. The lettering needs Helvetica Neue Condensed Black, which macOS includes. -->
+<style>
+  html, body { margin: 0; padding: 0; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg id="logo" width="1984" height="840" viewBox="0 0 992 420" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const NAME = 'TESTMODE';
+const UPPER = ['#80868f', '#e0a100', '#0aa0b4', '#2a9c3a', '#cf1a80', '#d61f2c', '#2b3ca6', '#0c0d10'];
+const LOWER = ['#2b3ca6', '#0c0d10', '#cf1a80', '#0c0d10', '#0aa0b4', '#0c0d10', '#80868f', '#e0a100'];
+const BAR_WIDTH = 124;
+const UPPER_HEIGHT = 370;
+const LOWER_HEIGHT = 50;
+const WIDEST_LETTER = 104;
+const LETTER_CENTRE = 185;
+
+const context = document.createElement('canvas').getContext('2d');
+const fontOf = (size) => `normal 900 condensed ${size}px 'Helvetica Neue'`;
+
+// Measure the drawn glyph, because the advance width includes side bearings.
+function measure(letter, size) {
+  context.font = fontOf(size);
+  const metrics = context.measureText(letter);
+
+  return { left: -metrics.actualBoundingBoxLeft, right: metrics.actualBoundingBoxRight, up: metrics.actualBoundingBoxAscent, down: metrics.actualBoundingBoxDescent };
+}
+
+const reference = measure('M', 200);
+const size = 200 * WIDEST_LETTER / (reference.right - reference.left);
+const widest = measure('M', size);
+const baseline = LETTER_CENTRE + (widest.up - widest.down) / 2;
+
+const bars = (colours, y, height) => colours.map((colour, i) => `<rect x="${i * BAR_WIDTH}" y="${y}" width="${BAR_WIDTH + (i < colours.length - 1 ? 1 : 0)}" height="${height}" fill="${colour}"/>`).join('');
+
+const letters = [...NAME].map((letter, i) => {
+  const box = measure(letter, size);
+  const x = BAR_WIDTH * (i + 0.5) - (box.left + box.right) / 2;
+
+  return `<text x="${x}" y="${baseline}" style="font: ${fontOf(size)}" fill="#fff">${letter}</text>`;
+}).join('');
+
+document.getElementById('logo').innerHTML = bars(UPPER, 0, UPPER_HEIGHT) + bars(LOWER, UPPER_HEIGHT, LOWER_HEIGHT) + letters;
+</script>
+</body>
+</html>
