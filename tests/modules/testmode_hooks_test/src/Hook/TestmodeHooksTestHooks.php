@@ -7,6 +7,7 @@ namespace Drupal\testmode_hooks_test\Hook;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\State\StateInterface;
+use Drupal\testmode\FilterChecker;
 use Drupal\testmode\Testmode;
 use Drupal\testmode\TestmodeFilterInterface;
 
@@ -68,10 +69,10 @@ class TestmodeHooksTestHooks {
     $hidden = $this->state->get('testmode_hooks_test.hidden_problem');
     $problems = array_filter($problems, static fn(array $problem): bool => $problem['message'] !== $hidden);
 
-    $added = $this->state->get('testmode_hooks_test.added_problems', [])[$filter->id()] ?? NULL;
+    $message = $this->state->get('testmode_hooks_test.added_warnings', [])[$filter->id()] ?? NULL;
 
-    if ($added !== NULL) {
-      $problems[] = $added;
+    if (is_string($message)) {
+      $problems[] = ['severity' => FilterChecker::WARNING, 'message' => $message];
     }
   }
 

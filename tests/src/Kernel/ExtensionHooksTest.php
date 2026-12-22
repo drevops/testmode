@@ -177,13 +177,12 @@ class ExtensionHooksTest extends TestmodeKernelTestBase {
 
     $this->assertSame(['known_warning'], array_keys($checker->check()));
 
-    $added = ['severity' => FilterChecker::WARNING, 'message' => 'A rule of the project.'];
     $this->container->get('state')->setMultiple([
       'testmode_hooks_test.hidden_problem' => 'The include list is empty, so the filter applies to no listing.',
-      'testmode_hooks_test.added_problems' => ['custom_rule' => $added],
+      'testmode_hooks_test.added_warnings' => ['custom_rule' => 'A rule of the project.'],
     ]);
 
-    $this->assertSame(['custom_rule' => [$added]], $checker->check());
+    $this->assertSame(['custom_rule' => [['severity' => FilterChecker::WARNING, 'message' => 'A rule of the project.']]], $checker->check());
   }
 
   /**
@@ -191,9 +190,8 @@ class ExtensionHooksTest extends TestmodeKernelTestBase {
    */
   public function testApiDocumentation(): void {
     $path = $this->container->get('extension.list.module')->getPath('testmode') . '/testmode.api.php';
-    $before = get_defined_functions()['user'];
-    require_once $this->root . '/' . $path;
-    $documented = array_values(array_diff(get_defined_functions()['user'], $before));
+    preg_match_all('/^function (hook_\w+)\(/m', (string) file_get_contents($this->root . '/' . $path), $matches);
+    $documented = $matches[1];
     sort($documented);
 
     $this->assertSame([
