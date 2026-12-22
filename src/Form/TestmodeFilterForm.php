@@ -73,6 +73,7 @@ class TestmodeFilterForm extends EntityForm {
    */
   public function form(array $form, FormStateInterface $form_state): array {
     $form = parent::form($form, $form_state);
+    $form['#attached']['library'][] = 'testmode/filter_form';
     $filter = $this->filter();
 
     if ($form_state->get('conditions') === NULL) {
@@ -299,12 +300,17 @@ class TestmodeFilterForm extends EntityForm {
     $element = [
       '#type' => 'fieldset',
       '#title' => $this->t('Conditions'),
-      '#description' => $this->t('An item must match <strong>all</strong> of these conditions. The field list also has the fields of the entities that each reference field points to, grouped under that reference field. To match either of 2 values on 1 field, enter both values in 1 condition.'),
+    ];
+
+    // A fieldset description renders below the table, after the conditions.
+    $element['help'] = [
+      '#markup' => '<p>' . $this->t('An item must match <strong>all</strong> of these conditions. The field list also has the fields of the entities that each reference field points to, grouped under that reference field. To match either of 2 values on 1 field, enter both values in 1 condition.') . '</p>',
     ];
 
     $element['conditions'] = [
       '#type' => 'table',
       '#tree' => TRUE,
+      '#attributes' => ['class' => ['testmode-conditions']],
       '#header' => [$this->t('Field'), $this->t('Operator'), $this->t('Values'), ''],
       '#empty' => $this->t('There are no conditions. Add at least 1.'),
     ];
@@ -370,14 +376,15 @@ class TestmodeFilterForm extends EntityForm {
    *   The condition.
    *
    * @return array<string, mixed>
-   *   Checkboxes for a closed set of values with the '=' and '!=' operators,
-   *   a textarea otherwise.
+   *   Checkboxes for a non-empty closed set of values with the '=' and '!='
+   *   operators, a textarea otherwise.
    */
   protected function buildValues(string $entity_type_id, array $condition): array {
     $like = str_contains($condition['operator'], 'LIKE');
     $choices = !$like && $condition['field'] !== '' ? $this->resolver->choices($entity_type_id, $condition['field']) : NULL;
 
-    if ($choices !== NULL) {
+    // An entity type without bundles has an empty set, which needs free text.
+    if ($choices !== NULL && $choices !== []) {
       $options = [];
       foreach ($choices as $value => $label) {
         $options[self::CHOICE_PREFIX . $value] = (string) $this->t('@label (@value)', ['@label' => $label, '@value' => $value]);

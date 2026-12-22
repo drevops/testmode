@@ -23,7 +23,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
    *
    * @var string[]
    */
-  protected static $modules = ['testmode', 'entity_test'];
+  protected static $modules = ['testmode', 'entity_test', 'block'];
 
   /**
    * Views used by this test.
@@ -36,6 +36,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
    * Tests that the settings page shows the general settings and the filters.
    */
   public function testSettingsPage(): void {
+    $this->drupalPlaceBlock('local_actions_block');
     $this->drupalLoginAdmin();
 
     $this->drupalGet('/admin/config/development/testmode');
@@ -62,6 +63,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     EntityTest::create(['name' => '[QA] One'])->save();
     EntityTest::create(['name' => 'Two'])->save();
 
+    $this->drupalPlaceBlock('local_actions_block');
     $this->drupalLoginAdmin();
 
     $this->drupalGet('/admin/config/development/testmode');

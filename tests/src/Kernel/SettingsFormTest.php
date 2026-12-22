@@ -77,7 +77,6 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame('testmode_config_form', $form['#form_id']);
     $this->assertSame(1, $form['general']['mode']['#default_value']);
     $this->assertSame(50, $form['general']['search_api_max_items']['#default_value']);
-    $this->assertSame('entity.testmode_filter.add_form', $form['filters']['add']['#url']->getRouteName());
     $this->assertArrayNotHasKey('#theme', $form['drift'], 'No filter has problems.');
 
     $rows = $form['filters']['list']['table']['#rows'] ?? [];

@@ -11,7 +11,6 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
-use Drupal\Core\Url;
 use Drupal\testmode\FilterChecker;
 use Drupal\testmode\Testmode;
 use Drupal\testmode\TestmodeFilterInterface;
@@ -90,13 +89,6 @@ class SettingsForm extends ConfigFormBase {
 
     $form['filters']['description'] = [
       '#markup' => '<p>' . $this->t('A filter keeps the items of 1 entity type that match <strong>all</strong> of its conditions, in the listings it applies to. When several filters apply to a listing, an item stays if it matches <strong>any</strong> of them. A listing that no filter applies to shows every item.') . '</p>',
-    ];
-
-    $form['filters']['add'] = [
-      '#type' => 'link',
-      '#title' => $this->t('Add filter'),
-      '#url' => Url::fromRoute('entity.testmode_filter.add_form'),
-      '#attributes' => ['class' => ['button', 'button--primary', 'button--small']],
     ];
 
     $form['filters']['list'] = $this->entityTypeManager->getListBuilder('testmode_filter')->render();
