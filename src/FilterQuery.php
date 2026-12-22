@@ -503,7 +503,7 @@ class FilterQuery {
       throw new \InvalidArgumentException(sprintf('"%s" is not a date or a relative time.', $value));
     }
 
-    if (!in_array($column->definition->getType(), ['datetime', 'daterange'], TRUE)) {
+    if ($this->resolver->columnKind($column) !== 'datetime') {
       return $time;
     }
 

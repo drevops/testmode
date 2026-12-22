@@ -6,6 +6,7 @@ namespace Drupal\testmode;
 
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 
 /**
  * Finds the problems of filters, such as fields or views that do not exist.
@@ -27,6 +28,7 @@ class FilterChecker {
     protected FilterListings $listings,
     protected EntityTypeManagerInterface $entityTypeManager,
     protected Testmode $testmode,
+    protected ModuleHandlerInterface $moduleHandler,
   ) {
   }
 
@@ -148,9 +150,28 @@ class FilterChecker {
    * @return list<array{severity: string, message: string}>
    *   The problems, errors first. An error makes the filter match no item. A
    *   warning names a bundle or view that does not exist, or an option that
-   *   has no effect.
+   *   has no effect. Modules can add and remove problems.
+   *
+   * @see hook_testmode_filter_problems_alter()
    */
   public function problems(TestmodeFilterInterface $filter): array {
+    $problems = $this->findProblems($filter);
+
+    $this->moduleHandler->alter('testmode_filter_problems', $problems, $filter);
+
+    return array_values($problems);
+  }
+
+  /**
+   * Finds the problems of a filter that the module checks for.
+   *
+   * @param \Drupal\testmode\TestmodeFilterInterface $filter
+   *   The filter.
+   *
+   * @return list<array{severity: string, message: string}>
+   *   The problems, errors first.
+   */
+  protected function findProblems(TestmodeFilterInterface $filter): array {
     $problems = [];
     foreach ($this->errors($filter) as $message) {
       $problems[] = ['severity' => self::ERROR, 'message' => $message];
