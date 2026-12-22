@@ -73,7 +73,6 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
     $this->submitForm(['label' => 'QA entities', 'id' => 'qa_entities', 'entity_type' => 'entity_test'], 'Update form');
     $this->assertSession()->fieldValueEquals('label', 'QA entities');
     $this->assertSession()->fieldValueEquals('conditions[0][field]', 'name');
-    $this->assertSession()->optionExists('conditions[0][field]', 'user_id.entity.name');
 
     $this->submitForm(['conditions[0][values]' => '[QA%'], 'Preview matches');
     $this->assertSession()->pageTextContains('Matches 1 of 2 Test entity items.');
@@ -197,7 +196,7 @@ class SettingsFormTest extends TestmodeFunctionalTestBase {
   public function testAccess(): void {
     $this->drupalLogin($this->drupalCreateUser(['access content']));
 
-    foreach (['', '/filter/add', '/filter/node_title', '/filter/node_title/duplicate', '/filter/node_title/delete'] as $path) {
+    foreach (['', '/filter/add', '/filter/node_title', '/filter/node_title/duplicate', '/filter/node_title/delete', '/autocomplete/fields/node'] as $path) {
       $this->drupalGet('/admin/config/development/testmode' . $path);
       $this->assertSession()->statusCodeEquals(403);
     }

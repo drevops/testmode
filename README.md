@@ -67,7 +67,7 @@ The settings page needs the `administer site configuration` permission. To add a
 4. Under **Applies to**, check the views to filter. The list shows the views of the entity type, including views on a Search API index that holds it.
 5. Optional: In **Other views or wildcards**, enter more view machine names, 1 per line. `*` matches any characters, so `*` alone matches every view of the entity type and `media_*` matches every view whose name starts with `media_`. A view that doesn't exist yet, such as one that a test module installs, goes here too.
 6. Optional: In **Exclude**, enter the views to leave unfiltered, with the same wildcards.
-7. Under **Conditions**, choose the field, the operator and the values of each condition. Click **Add condition** for another one.
+7. Under **Conditions**, type part of a field name in the field box and pick a suggestion, such as **Authored by (uid) → User: Email**. Then choose the operator and enter the values. Click **Add condition** for another one.
 8. Optional: Click **Preview matches** to see how many items the conditions match.
 9. Click **Save**.
 
@@ -79,7 +79,7 @@ An item must match all the conditions of a filter. Each condition names a field 
 |---|---|---|
 | **matches** | MySQL `LIKE` patterns, such as `[TEST%` | Any value matches any pattern |
 | **doesn't match** | MySQL `LIKE` patterns | No value matches any pattern, or the field is empty |
-| **is** | Exact values, as checkboxes for bundles, booleans and list fields | Any value equals any entry |
+| **is** | Exact values. Bundles, booleans and list fields show checkboxes, and reference fields suggest entities as you type their names | Any value equals any entry |
 | **is not** | Exact values | No value equals any entry, or the field is empty |
 
 To match either of 2 values on 1 field, enter both values in 1 condition. To keep test articles and QA pages in 1 listing, add 2 filters. The first has **Content type** is **Article** and **Title** matches `[TEST%`. The second has **Content type** is **Basic page** and **Code** matches `QA-%`.

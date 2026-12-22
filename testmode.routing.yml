@@ -47,3 +47,12 @@ entity.testmode_filter.delete_form:
     _entity_access: 'testmode_filter.delete'
   options:
     _admin_route: TRUE
+
+testmode.field_autocomplete:
+  path: '/admin/config/development/testmode/autocomplete/fields/{entity_type_id}'
+  defaults:
+    _controller: '\Drupal\testmode\Controller\FieldAutocompleteController::handle'
+  requirements:
+    _permission: 'administer site configuration'
+  options:
+    _admin_route: TRUE

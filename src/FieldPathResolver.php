@@ -256,6 +256,32 @@ class FieldPathResolver {
   }
 
   /**
+   * Gets the entity type that a field path references.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $path
+   *   The field path.
+   *
+   * @return string|null
+   *   The ID of the content entity type that the target ID of a reference
+   *   field points to. NULL for any other path and for paths that do not
+   *   resolve.
+   */
+  public function referenceTargetType(string $entity_type_id, string $path): ?string {
+    try {
+      $columns = $this->resolve($entity_type_id, $path);
+    }
+    catch (\InvalidArgumentException) {
+      return NULL;
+    }
+
+    $column = $columns[array_key_last($columns)];
+
+    return $column->property === 'target_id' ? $this->targetEntityTypeId($column->definition) : NULL;
+  }
+
+  /**
    * Gets the label of a field path.
    *
    * @param string $entity_type_id

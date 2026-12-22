@@ -9,12 +9,15 @@ use Drupal\Core\Routing\RouteMatch;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
+use Drupal\testmode\Controller\FieldAutocompleteController;
 use Drupal\testmode\Entity\TestmodeFilter;
 use Drupal\testmode\Form\SettingsForm;
 use Drupal\testmode\Form\TestmodeFilterForm;
+use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Route;
 
 /**
@@ -166,7 +169,9 @@ class SettingsFormTest extends TestmodeKernelTestBase {
    * Tests the edit form of a filter.
    */
   public function testBuildEditForm(): void {
-    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page', 'landing']], ['field_gone', 'LIKE', ['x']]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
+    $author = User::create(['name' => 'qa', 'mail' => 'qa@example.com']);
+    $author->save();
+    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page', 'landing']], ['field_gone', 'LIKE', ['x']], ['uid', '=', [(string) $author->id()]], ['uid', '!=', ['999']]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
 
     $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'node_title'));
 
@@ -185,7 +190,9 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $conditions = $form['settings']['conditions_fieldset']['conditions'];
     $this->assertSame('title', $conditions[0]['field']['#default_value']);
-    $this->assertArrayHasKey('uid.entity.mail', $conditions[0]['field']['#options']['Authored by (uid) → User']);
+    $this->assertSame('testmode.field_autocomplete', $conditions[0]['field']['#autocomplete_route_name']);
+    $this->assertSame(['entity_type_id' => 'node'], $conditions[0]['field']['#autocomplete_route_parameters']);
+    $this->assertSame('Title', $conditions[0]['field']['#description']);
     $this->assertSame('textarea', $conditions[0]['values']['#type']);
     $this->assertSame('[TEST%', $conditions[0]['values']['#default_value']);
     $this->assertArrayHasKey('and_1', $conditions);
@@ -194,7 +201,11 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->assertSame('landing (missing)', $conditions[1]['values']['#options']['v:landing'], 'A stored value without a bundle stays selectable.');
     $this->assertSame('testmode_applies_now', $applies_to['views']['#ajax']['trigger_as']['name']);
     $this->assertSame('::appliesNowCallback', $form['refresh_applies_now']['#ajax']['callback'], 'The listings summary has a button whose callback returns only the summary.');
-    $this->assertSame('field_gone (missing)', $conditions[2]['field']['#options']['field_gone'], 'A path that does not resolve stays selectable.');
+    $this->assertSame('Content has no field "field_gone".', $conditions[2]['field']['#description'], 'A path that does not resolve says why.');
+    $this->assertSame('entity_autocomplete', $conditions[3]['values']['#type'], 'A reference with "is" gets an entity autocomplete.');
+    $this->assertSame('user', $conditions[3]['values']['#target_type']);
+    $this->assertSame([(string) $author->id()], array_map(static fn($entity): string => (string) $entity->id(), $conditions[3]['values']['#default_value']));
+    $this->assertSame('textarea', $conditions[4]['values']['#type'], 'An ID without an entity keeps the text box, so it is not lost.');
   }
 
   /**
@@ -327,6 +338,10 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $form_object->removeConditionSubmit($form, $form_state);
     $this->assertSame([['field' => 'status', 'operator' => '=', 'values' => ['1']]], $form_state->get('conditions'), 'The clicked condition is removed and checked values lose their prefix.');
 
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'uid', 'operator' => '=', 'values' => [['target_id' => 5], ['target_id' => 7]]]]]);
+    $form_object->addConditionSubmit($form, $form_state);
+    $this->assertSame(['5', '7'], $form_state->get('conditions')[0]['values'], 'Entity autocomplete values become target IDs.');
+
     $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'type', 'operator' => '=', 'values' => '[A%']]]);
     $form_object->refreshSubmit($form, $form_state);
     $this->assertSame([['field' => 'type', 'operator' => '=', 'values' => []]], $form_state->get('conditions'), 'A changed field keeps only the values of its closed set.');
@@ -359,6 +374,51 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $built = $this->container->get('form_builder')->buildForm($form_object, $form_state);
     $this->assertStringContainsString('field_gone', (string) $built['settings']['preview']['result']['error']['#markup']);
+  }
+
+  /**
+   * Tests the field suggestions of the field picker.
+   *
+   * @param string $entity_type_id
+   *   The entity type of the filter.
+   * @param string $typed
+   *   The typed text.
+   * @param string|null $expected_path
+   *   A path that the suggestions hold, or NULL for no suggestions.
+   * @param string|null $expected_label
+   *   The label of that path.
+   */
+  #[DataProvider('dataProviderFieldAutocomplete')]
+  public function testFieldAutocomplete(string $entity_type_id, string $typed, ?string $expected_path, ?string $expected_label): void {
+    $controller = $this->container->get('class_resolver')->getInstanceFromDefinition(FieldAutocompleteController::class);
+
+    $suggestions = json_decode((string) $controller->handle(Request::create('/', 'GET', ['q' => $typed]), $entity_type_id)->getContent(), TRUE, 512, JSON_THROW_ON_ERROR);
+    $this->assertIsArray($suggestions);
+    $this->assertLessThanOrEqual(20, count($suggestions));
+
+    if ($expected_path === NULL) {
+      $this->assertSame([], $suggestions);
+
+      return;
+    }
+
+    $labels = array_column($suggestions, 'label', 'value');
+    $this->assertSame($expected_label, $labels[$expected_path] ?? NULL);
+  }
+
+  /**
+   * Data provider for testFieldAutocomplete().
+   *
+   * @return array<string, array<int, string|null>>
+   *   Test cases.
+   */
+  public static function dataProviderFieldAutocomplete(): array {
+    return [
+      'own field' => ['node', 'titl', 'title', 'Title (title)'],
+      'field through a reference' => ['node', 'MAIL', 'uid.entity.mail', 'Authored by (uid) → User: Email (uid.entity.mail)'],
+      'no match' => ['node', 'zzz', NULL, NULL],
+      'entity type that cannot be filtered' => ['user_role', 'label', NULL, NULL],
+    ];
   }
 
   /**

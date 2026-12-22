@@ -331,8 +331,6 @@ class TestmodeFilterForm extends EntityForm {
       '#empty' => $this->t('There are no conditions. Add at least 1.'),
     ];
 
-    $field_options = $this->resolver->options($entity_type_id);
-    $known_paths = array_merge(...array_values(array_map(array_keys(...), $field_options)));
     $conditions = $form_state->get('conditions');
 
     foreach (is_array($conditions) ? array_values($conditions) : [] as $delta => $condition) {
@@ -345,22 +343,21 @@ class TestmodeFilterForm extends EntityForm {
         ];
       }
 
-      $options = $field_options;
-      if ($condition['field'] !== '' && !in_array($condition['field'], $known_paths, TRUE)) {
-        $options = [$condition['field'] => (string) $this->t('@path (missing)', ['@path' => $condition['field']])] + $options;
-      }
-
       $negative = in_array($condition['operator'], ['NOT LIKE', '!='], TRUE);
 
       $element['conditions'][$delta] = [
         'field' => [
-          '#type' => 'select',
+          '#type' => 'textfield',
           '#title' => $this->t('Field'),
           '#title_display' => 'invisible',
-          '#options' => $options,
-          '#empty_option' => $this->t('- Select a field -'),
           '#default_value' => $condition['field'],
-          '#ajax' => $this->ajax(),
+          '#placeholder' => $this->t('Type a field name'),
+          '#size' => 30,
+          '#autocomplete_route_name' => 'testmode.field_autocomplete',
+          '#autocomplete_route_parameters' => ['entity_type_id' => $entity_type_id],
+          '#description' => $this->fieldDescription($entity_type_id, $condition['field']),
+          // A blur event would also fire while a suggestion is being picked.
+          '#ajax' => $this->ajax() + ['event' => 'change'],
         ],
         'operator' => [
           '#type' => 'select',
@@ -421,6 +418,11 @@ class TestmodeFilterForm extends EntityForm {
       ];
     }
 
+    $reference_values = $this->buildReferenceValues($entity_type_id, $condition);
+    if ($reference_values !== NULL) {
+      return $reference_values;
+    }
+
     if ($like) {
       $description = $this->t('Enter 1 pattern per line. <code>%</code> matches any number of characters and <code>_</code> matches exactly 1.');
     }
@@ -436,6 +438,75 @@ class TestmodeFilterForm extends EntityForm {
       '#default_value' => Testmode::arrayToMultiline($condition['values']),
       '#description' => $description,
     ];
+  }
+
+  /**
+   * Builds the autocomplete of the values of a reference field.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param array{field: string, operator: string, values: list<string>} $condition
+   *   The condition.
+   *
+   * @return array<string, mixed>|null
+   *   An entity autocomplete for the '=' and '!=' operators on the target ID
+   *   of a reference to content. NULL otherwise, and when a stored ID has no
+   *   entity, which the autocomplete would drop.
+   */
+  protected function buildReferenceValues(string $entity_type_id, array $condition): ?array {
+    if (str_contains($condition['operator'], 'LIKE') || $condition['field'] === '') {
+      return NULL;
+    }
+
+    $target_type_id = $this->resolver->referenceTargetType($entity_type_id, $condition['field']);
+
+    if ($target_type_id === NULL) {
+      return NULL;
+    }
+
+    $entities = $condition['values'] === [] ? [] : $this->entityTypeManager->getStorage($target_type_id)->loadMultiple($condition['values']);
+
+    if (count($entities) !== count($condition['values'])) {
+      return NULL;
+    }
+
+    return [
+      '#type' => 'entity_autocomplete',
+      '#title' => $this->t('Values'),
+      '#title_display' => 'invisible',
+      '#target_type' => $target_type_id,
+      '#tags' => TRUE,
+      '#maxlength' => 1024,
+      '#default_value' => array_values(array_filter(array_map(static fn(string $id) => $entities[$id] ?? NULL, $condition['values']))),
+      '#description' => $this->t('Start typing a name. Separate several with commas.'),
+    ];
+  }
+
+  /**
+   * Describes the field path of a condition.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $path
+   *   The field path.
+   *
+   * @return string
+   *   The label of the field, or the reason the path does not resolve. Empty
+   *   for an empty path.
+   */
+  protected function fieldDescription(string $entity_type_id, string $path): string {
+    if ($path === '') {
+      return '';
+    }
+
+    try {
+      $this->resolver->resolve($entity_type_id, $path);
+    }
+    catch (\InvalidArgumentException $exception) {
+      return $exception->getMessage();
+    }
+
+    return $this->resolver->label($entity_type_id, $path);
   }
 
   /**
@@ -947,7 +1018,11 @@ class TestmodeFilterForm extends EntityForm {
       }
 
       $values = $row['values'] ?? [];
-      if (is_array($values)) {
+      if (is_array($values) && is_array(reset($values))) {
+        // Entity autocomplete values hold the target IDs.
+        $values = array_values(array_filter(array_map(static fn(mixed $item): string => is_array($item) ? (string) ($item['target_id'] ?? '') : '', $values), static fn(string $value): bool => $value !== ''));
+      }
+      elseif (is_array($values)) {
         $checked = array_filter(array_map(strval(...), $values), static fn(string $value): bool => str_starts_with($value, self::CHOICE_PREFIX));
         $values = array_values(array_map(static fn(string $value): string => substr($value, strlen(self::CHOICE_PREFIX)), $checked));
       }
