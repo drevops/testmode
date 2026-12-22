@@ -16,6 +16,9 @@ use Drupal\Core\State\StateInterface;
  *
  * The overrides are read from $settings['testmode_config_overrides'], keyed
  * by config name, with nested keys as in $config.
+ *
+ * The config factory collects its overrides when it is built, so this
+ * service must not depend on the config factory, even indirectly.
  */
 class ConfigOverride implements ConfigFactoryOverrideInterface {
 
@@ -24,8 +27,6 @@ class ConfigOverride implements ConfigFactoryOverrideInterface {
    */
   public const SETTINGS_KEY = 'testmode_config_overrides';
 
-  // The config factory collects its overrides when it is built, so this
-  // service must not depend on the config factory, even indirectly.
   public function __construct(
     protected StateInterface $state,
   ) {
