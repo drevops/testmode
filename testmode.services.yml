@@ -14,3 +14,6 @@ services:
   Drupal\testmode\FilterListings: ~
   Drupal\testmode\FilterChecker: ~
   Drupal\testmode\FilterQuery: ~
+  Drupal\testmode\ConfigOverride:
+    tags:
+      - { name: config.factory.override }

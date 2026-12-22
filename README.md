@@ -39,6 +39,7 @@
 - **Views, Search API and the terms overview** - A filter applies to the views you check or name, with `*` wildcards and an exclude list. Views on a Search API index and the core terms overview page get filtered too.
 - **Preview** - The filter form counts the items that the conditions match and lists the newest 10.
 - **Drift check** - The settings page, the status report and `drush testmode:check` report filters that name a field, bundle or view the site doesn't have.
+- **Test-only configuration** - Config overrides that you declare in `settings.php` apply only while test mode is on, such as a lower spam protection time limit.
 - **Stray test mode warning** - Administrators see a warning on every page while test mode stays on.
 - **Drush commands** - `testmode:enable`, `testmode:disable`, `testmode:status` and `testmode:check` control and report test mode from a terminal.
 
@@ -119,6 +120,24 @@ $config['testmode.settings']['search_api_max_items'] = 50;
 ```
 
 An override changes a filter that exists. To add a filter, use the settings page or import its configuration.
+
+### Override configuration in test mode
+
+Configuration meant for real visitors can break a test run, such as a spam protection time limit that rejects fast form submissions. Declare test values for that configuration in `settings.php`, and Testmode applies them only while test mode is on:
+
+```php
+$settings['testmode_config_overrides']['honeypot.settings']['time_limit'] = 0;
+$settings['testmode_config_overrides']['system.site']['mail'] = 'qa@example.com';
+$settings['testmode_config_overrides']['system.site']['page']['front'] = '/node';
+```
+
+Each entry takes the shape of a `$config` override: the config name, then the keys, then the value. Testmode applies each value as written, without a schema check, so copy the key names from the stored configuration. An entry whose value isn't an array is ignored.
+
+The overrides apply from the next request after test mode turns on, and stop after it turns off. Turn test mode on and off with the settings page, the Drush commands or the `Testmode` service, so Drupal clears the cached pages that show an overridden value. [Cached views](#cached-views) describes the cache tags.
+
+Testmode keeps the overrides out of the stored configuration, so `drush config:export` writes the stored values. A `$config` override of the same key in `settings.php` takes precedence over a Testmode override.
+
+While test mode is on, the settings page lists each overridden key and its value under **Config overrides**, read-only. Administrators see every value there, so keep secrets such as an SMTP password out of the overrides.
 
 ### Upgrade from 2.x
 
@@ -218,7 +237,7 @@ The conditions match database values, so the index needs no field for a matched 
 
 #### Cached views
 
-Every view carries the Testmode cache tags. The settings page, the Drush commands and the `Testmode` service clear them when they turn test mode on or off. Saving a filter or the general settings clears them too. Setting the `testmode.enabled` state directly, such as with `drush state:set`, doesn't clear it, so run `drush cache:rebuild` afterward.
+Every view and every overridden config object carries the Testmode cache tags. The settings page, the Drush commands and the `Testmode` service clear them when they turn test mode on or off. Saving a filter or the general settings clears them too. Setting the `testmode.enabled` state directly, such as with `drush state:set`, doesn't clear it, so run `drush cache:rebuild` afterward.
 
 #### Drift check
 

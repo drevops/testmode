@@ -26,6 +26,16 @@ class Testmode {
   public const CACHE_VIEWS = 'testmode:views';
 
   /**
+   * Cache tag of every config object that test mode overrides.
+   */
+  public const CACHE_CONFIG = 'testmode:config';
+
+  /**
+   * State key of the test mode flag.
+   */
+  public const STATE_ENABLED = 'testmode.enabled';
+
+  /**
    * The Search API item limit when the setting is missing or invalid.
    */
   public const SEARCH_API_MAX_ITEMS = 100;
@@ -96,7 +106,7 @@ class Testmode {
    *   Current class instance.
    */
   public function invalidateCaches(): Testmode {
-    Cache::invalidateTags([self::CACHE_VIEWS]);
+    Cache::invalidateTags([self::CACHE_VIEWS, self::CACHE_CONFIG]);
     return $this;
   }
 
@@ -107,7 +117,7 @@ class Testmode {
    *   TRUE if test mode is enabled, FALSE otherwise.
    */
   public function isTestMode(): bool {
-    return (bool) $this->state->get('testmode.enabled');
+    return (bool) $this->state->get(self::STATE_ENABLED);
   }
 
   /**
@@ -134,7 +144,7 @@ class Testmode {
    *   Current class instance.
    */
   protected function setMode(bool $value): Testmode {
-    $value ? $this->state->set('testmode.enabled', TRUE) : $this->state->delete('testmode.enabled');
+    $value ? $this->state->set(self::STATE_ENABLED, TRUE) : $this->state->delete(self::STATE_ENABLED);
 
     return $this;
   }
