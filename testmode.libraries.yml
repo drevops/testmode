@@ -1,0 +1,4 @@
+filter_form:
+  css:
+    theme:
+      css/filter-form.css: {}

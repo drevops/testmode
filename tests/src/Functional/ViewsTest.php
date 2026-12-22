@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests the filtering of node, term and user views.
+ * Tests the filtering of node, term, user and other entity views.
  *
  * @group Testmode
  */
@@ -23,20 +23,21 @@ class ViewsTest extends TestmodeFunctionalTestBase {
    *
    * @var string[]
    */
-  protected static $modules = ['node', 'taxonomy', 'user', 'views', 'dynamic_page_cache'];
+  protected static $modules = ['node', 'taxonomy', 'user', 'views', 'dynamic_page_cache', 'entity_test'];
 
   /**
    * Views used by this test.
    *
    * @var string[]
    */
-  public static $testViews = ['test_testmode_node', 'test_testmode_term', 'test_testmode_user'];
+  public static $testViews = ['test_testmode_node', 'test_testmode_term', 'test_testmode_user', 'test_testmode_entity_test_mul'];
 
   /**
    * Tests that a listed view shows only matching items in test mode.
    *
    * @param string $type
-   *   The type of the listed entities: 'node', 'term' or 'user'.
+   *   The type of the listed entities: 'node', 'term', 'user' or
+   *   'entity_test_mul'.
    * @param string $view_id
    *   The view to list.
    * @param string $path
@@ -50,14 +51,7 @@ class ViewsTest extends TestmodeFunctionalTestBase {
   public function testView(string $type, string $view_id, string $path, string $cache, array $headers): void {
     $labels = $this->createEntities($type, 20);
 
-    $setters = [
-      'node' => ['setNodeViews', 'setNodePatterns'],
-      'term' => ['setTermViews', 'setTermPatterns'],
-      'user' => ['setUserViews', 'setUserPatterns'],
-    ];
-    [$views_setter, $patterns_setter] = $setters[$type];
-    $this->testmode->{$views_setter}([$view_id]);
-    $this->testmode->{$patterns_setter}($this->patterns($type));
+    $this->filterByPatterns($type, $this->patterns($type), ['include' => [$view_id]]);
 
     $view = Views::getView($view_id);
     $this->assertNotNull($view);
@@ -67,7 +61,7 @@ class ViewsTest extends TestmodeFunctionalTestBase {
 
     // Logging in bypasses the page cache. The user lacks 'administer site
     // configuration', so no test mode warning makes the page uncacheable.
-    $account = $this->drupalCreateUser(['access content', 'access user profiles', 'access content overview', 'administer users']);
+    $account = $this->drupalCreateUser(['access content', 'access user profiles', 'access content overview', 'administer users', 'view test entity']);
     $this->drupalLogin($account);
 
     $this->drupalGet($path);
@@ -107,6 +101,8 @@ class ViewsTest extends TestmodeFunctionalTestBase {
       'user view, tag cache' => ['user', 'test_testmode_user', '/test-testmode-user', 'tag', $cached],
       'content admin view, no cache' => ['node', 'content', '/admin/content', 'none', $uncached],
       'people admin view, no cache' => ['user', 'user_admin_people', '/admin/people', 'none', $uncached],
+      'other entity type view, no cache' => ['entity_test_mul', 'test_testmode_entity_test_mul', '/test-testmode-entity-test-mul', 'none', $uncached],
+      'other entity type view, tag cache' => ['entity_test_mul', 'test_testmode_entity_test_mul', '/test-testmode-entity-test-mul', 'tag', $cached],
     ];
   }
 

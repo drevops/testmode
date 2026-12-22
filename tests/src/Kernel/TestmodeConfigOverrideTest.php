@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Component\Utility\NestedArray;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -18,51 +19,88 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
 
   /**
-   * Tests that a getter reflects $config[...] overrides.
+   * {@inheritdoc}
    *
-   * @param string $setter
-   *   Setter method name on Testmode to write the stored value.
-   * @param string $getter
-   *   Getter method name on Testmode to read the effective value.
-   * @param string $config_key
-   *   The key under 'testmode.settings' that backs the getter.
-   * @param mixed $stored_value
-   *   Value written via the setter (becomes the raw stored value).
-   * @param mixed $override_value
-   *   Value installed as the $GLOBALS['config'] override.
-   * @param mixed $expected
-   *   Value expected to be returned by the getter once the override is set.
+   * @var string[]
    */
-  #[DataProvider('dataProviderGetterReflectsOverride')]
-  public function testGetterReflectsOverride(string $setter, string $getter, string $config_key, mixed $stored_value, mixed $override_value, mixed $expected): void {
-    $testmode = $this->testmode;
-    $testmode->{$setter}($stored_value);
+  protected static $modules = ['system', 'user', 'field', 'filter', 'text', 'node', 'taxonomy', 'testmode'];
 
-    $this->assertSame($stored_value, $testmode->{$getter}(), sprintf('Stored value is returned by %s() before the override is installed.', $getter));
+  /**
+   * Tests that the values of a filter reflect $config[...] overrides.
+   *
+   * @param string $id
+   *   The filter ID.
+   * @param string[] $parents
+   *   The keys of the overridden value.
+   * @param mixed $override
+   *   The value installed as the $GLOBALS['config'] override.
+   * @param string $getter
+   *   The filter method that returns the value.
+   * @param mixed $expected_before
+   *   The value before the override is installed.
+   */
+  #[DataProvider('dataProviderFilterOverride')]
+  public function testFilterOverride(string $id, array $parents, mixed $override, string $getter, mixed $expected_before): void {
+    $this->assertSame($expected_before, $this->testmode->getFilter($id)?->{$getter}());
 
-    $GLOBALS['config']['testmode.settings'][$config_key] = $override_value;
-    // Reset the config factory cache so the override is picked up.
-    \Drupal::configFactory()->reset('testmode.settings');
+    $GLOBALS['config']['testmode.filter.' . $id] ??= [];
+    NestedArray::setValue($GLOBALS['config']['testmode.filter.' . $id], $parents, $override);
+    $this->resetFilters();
 
-    $this->assertSame($expected, $testmode->{$getter}(), sprintf('%s() returns the overridden value once $config[testmode.settings][%s] is set.', $getter, $config_key));
+    $this->assertSame($override, $this->testmode->getFilter($id)?->{$getter}());
   }
 
   /**
-   * Data provider for testGetterReflectsOverride().
+   * Data provider for testFilterOverride().
    *
    * @return array<string, array<int, mixed>>
    *   Test cases.
    */
-  public static function dataProviderGetterReflectsOverride(): array {
+  public static function dataProviderFilterOverride(): array {
     return [
-      'views_node' => ['setNodeViews', 'getNodeViews', 'views_node', ['content'], ['content', 'my_view'], ['content', 'my_view']],
-      'views_term' => ['setTermViews', 'getTermViews', 'views_term', ['term_view'], ['term_view', 'other_term_view'], ['term_view', 'other_term_view']],
-      'views_user' => ['setUserViews', 'getUserViews', 'views_user', ['user_admin_people'], ['user_admin_people', 'extra_user_view'], ['user_admin_people', 'extra_user_view']],
-      'pattern_node' => ['setNodePatterns', 'getNodePatterns', 'pattern_node', ['[TEST%'], ['[QATEST%'], ['[QATEST%']],
-      'pattern_term' => ['setTermPatterns', 'getTermPatterns', 'pattern_term', ['[TEST%'], ['[QATEST%'], ['[QATEST%']],
-      'pattern_user' => ['setUserPatterns', 'getUserPatterns', 'pattern_user', ['%example%'], ['%qa%'], ['%qa%']],
-      'list_term' => ['setListTerm', 'getListTerm', 'list_term', TRUE, FALSE, FALSE],
+      'include' => ['node_title', ['applies_to', 'include'], ['content', 'my_view'], 'getInclude', ['content']],
+      'exclude' => ['node_title', ['applies_to', 'exclude'], ['frontpage'], 'getExclude', []],
+      'terms overview' => ['taxonomy_term_name', ['applies_to', 'terms_overview'], FALSE, 'includesTermsOverview', TRUE],
+      'conditions' => [
+        'user_mail',
+        ['conditions'],
+        [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%qa%']]],
+        'getConditions',
+        [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%example%']]],
+      ],
+      'status' => ['node_title', ['status'], FALSE, 'status', TRUE],
     ];
+  }
+
+  /**
+   * Tests that an override of a filter that is not stored has no effect.
+   */
+  public function testOverrideWithoutFilter(): void {
+    $GLOBALS['config']['testmode.filter.extra'] = ['id' => 'extra', 'entity_type' => 'node', 'applies_to' => ['include' => ['*']]];
+    $this->resetFilters();
+
+    $this->assertNull($this->testmode->getFilter('extra'));
+    $this->assertSame(['node_title', 'taxonomy_term_name', 'user_mail'], array_keys($this->testmode->getFilters()));
+  }
+
+  /**
+   * Tests that the Search API item limit reflects $config[...] overrides.
+   */
+  public function testSearchApiMaxItemsOverride(): void {
+    $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
+
+    $GLOBALS['config']['testmode.settings']['search_api_max_items'] = 5;
+    $this->container->get('config.factory')->reset('testmode.settings');
+
+    $this->assertSame(5, $this->testmode->getSearchApiMaxItems());
+  }
+
+  /**
+   * Clears the static caches, so the overrides are picked up.
+   */
+  protected function resetFilters(): void {
+    $this->container->get('config.factory')->reset();
+    $this->container->get('entity_type.manager')->getStorage('testmode_filter')->resetCache();
   }
 
 }

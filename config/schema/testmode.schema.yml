@@ -4,42 +4,78 @@ testmode.settings:
   type: config_object
   label: 'Testmode settings'
   mapping:
-    views_node:
-      label: 'List of node views'
-      type: sequence
-      sequence:
-        type: string
-    views_term:
-      label: 'List of term views'
-      type: sequence
-      sequence:
-        type: string
-    list_term:
-      label: 'Flag to apply test mode to Terms Overview page'
-      type: boolean
-    views_user:
-      label: 'List of user views'
-      type: sequence
-      sequence:
-        type: string
-    pattern_node:
-      label: 'List of patterns for nodes'
-      type: sequence
-      sequence:
-        type: string
-    pattern_term:
-      label: 'List of patterns for terms'
-      type: sequence
-      sequence:
-        type: string
-    pattern_user:
-      label: 'List of patterns for user'
-      type: sequence
-      sequence:
-        type: string
     search_api_max_items:
-      label: 'Maximum number of items that the patterns can match in a Search API view'
+      label: 'Maximum number of matching items per entity type in a Search API view'
       type: integer
       constraints:
         Range:
           min: 1
+
+testmode.filter.*:
+  type: config_entity
+  label: 'Testmode filter'
+  mapping:
+    id:
+      type: machine_name
+      label: 'ID'
+    label:
+      type: label
+      label: 'Label'
+    entity_type:
+      type: string
+      label: 'ID of the entity type that the filter applies to'
+    applies_to:
+      type: mapping
+      label: 'Listings that the filter applies to'
+      mapping:
+        include:
+          type: sequence
+          label: 'Views, or wildcards with *'
+          sequence:
+            type: string
+        exclude:
+          type: sequence
+          label: 'Views to leave out, or wildcards with *'
+          sequence:
+            type: string
+        terms_overview:
+          type: boolean
+          label: 'Filter the core terms overview page'
+    conditions:
+      type: sequence
+      label: 'Conditions, all of which an item matches'
+      sequence:
+        type: mapping
+        label: 'Condition'
+        mapping:
+          field:
+            type: string
+            label: 'Field path, such as title, body.summary or uid.entity.mail'
+          operator:
+            type: string
+            label: 'Operator'
+            constraints:
+              Choice:
+                choices:
+                  - 'LIKE'
+                  - 'NOT LIKE'
+                  - '='
+                  - '!='
+                  - 'CONTAINS'
+                  - 'NOT CONTAINS'
+                  - 'STARTS_WITH'
+                  - 'ENDS_WITH'
+                  - 'EMPTY'
+                  - 'NOT EMPTY'
+                  - '<'
+                  - '<='
+                  - '>'
+                  - '>='
+                  - 'BETWEEN'
+                  - 'NEWER'
+                  - 'OLDER'
+          values:
+            type: sequence
+            label: 'Values; LIKE patterns for the LIKE operators, a date or relative time for NEWER and OLDER'
+            sequence:
+              type: string

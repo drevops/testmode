@@ -7,3 +7,52 @@ testmode.admin_settings:
     _permission: 'administer site configuration'
   options:
     _admin_route: TRUE
+
+entity.testmode_filter.add_form:
+  path: '/admin/config/development/testmode/filter/add'
+  defaults:
+    _entity_form: 'testmode_filter.add'
+    _title: 'Add filter'
+  requirements:
+    _entity_create_access: 'testmode_filter'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.edit_form:
+  path: '/admin/config/development/testmode/filter/{testmode_filter}'
+  defaults:
+    _entity_form: 'testmode_filter.edit'
+    _title_callback: '\Drupal\Core\Entity\Controller\EntityController::editTitle'
+  requirements:
+    _entity_access: 'testmode_filter.update'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.duplicate_form:
+  path: '/admin/config/development/testmode/filter/{testmode_filter}/duplicate'
+  defaults:
+    _entity_form: 'testmode_filter.duplicate'
+    _title: 'Duplicate filter'
+  requirements:
+    _entity_access: 'testmode_filter.update'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.delete_form:
+  path: '/admin/config/development/testmode/filter/{testmode_filter}/delete'
+  defaults:
+    _entity_form: 'testmode_filter.delete'
+    _title_callback: '\Drupal\Core\Entity\Controller\EntityController::deleteTitle'
+  requirements:
+    _entity_access: 'testmode_filter.delete'
+  options:
+    _admin_route: TRUE
+
+testmode.field_autocomplete:
+  path: '/admin/config/development/testmode/autocomplete/fields/{entity_type_id}'
+  defaults:
+    _controller: '\Drupal\testmode\Controller\FieldAutocompleteController::handle'
+  requirements:
+    _permission: 'administer site configuration'
+  options:
+    _admin_route: TRUE

@@ -3,6 +3,6 @@ description: Alter existing site content and other configurations when running t
 type: module
 package: Development
 configure: testmode.admin_settings
-core_version_requirement: ^11.4 || ^12
+core_version_requirement: ^11.5 || ^12
 tags:
   - developer

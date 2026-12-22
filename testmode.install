@@ -2,7 +2,7 @@
 
 /**
  * @file
- * Uninstall hook for the Testmode module.
+ * Install and uninstall hooks for the Testmode module.
  */
 
 declare(strict_types=1);

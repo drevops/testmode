@@ -106,6 +106,47 @@ class TestmodeTest extends UnitTestCase {
   }
 
   /**
+   * Tests Testmode::matchWildcard().
+   *
+   * @param string $pattern
+   *   The wildcard pattern.
+   * @param string $subject
+   *   The subject.
+   * @param bool $expected
+   *   Whether the pattern matches.
+   */
+  #[DataProvider('dataProviderMatchWildcard')]
+  public function testMatchWildcard(string $pattern, string $subject, bool $expected): void {
+    $this->assertSame($expected, Testmode::matchWildcard($pattern, $subject));
+  }
+
+  /**
+   * Data provider for testMatchWildcard().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderMatchWildcard(): array {
+    return [
+      'exact' => ['content', 'content', TRUE],
+      'different' => ['content', 'frontpage', FALSE],
+      'whole subject only' => ['content', 'content_moderation', FALSE],
+      'suffix' => ['media_*', 'media_library', TRUE],
+      'prefix' => ['*_people', 'user_admin_people', TRUE],
+      'middle' => ['user_*_people', 'user_admin_people', TRUE],
+      'empty match' => ['media*', 'media', TRUE],
+      'several wildcards' => ['*_*', 'field_name', TRUE],
+      'only a wildcard' => ['*', '', TRUE],
+      'case-sensitive' => ['Media_*', 'media_library', FALSE],
+      'dot is literal' => ['media.library', 'media_library', FALSE],
+      'question mark is literal' => ['media?', 'medias', FALSE],
+      'brackets are literal' => ['[ab]', 'a', FALSE],
+      'slash is literal' => ['a/b', 'a/b', TRUE],
+      'new line' => ['a*b', "a\nb", TRUE],
+    ];
+  }
+
+  /**
    * Tests Testmode::multilineToArray().
    *
    * @param string|array<string> $string

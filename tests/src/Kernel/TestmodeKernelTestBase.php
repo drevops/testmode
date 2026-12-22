@@ -7,12 +7,15 @@ namespace Drupal\Tests\testmode\Kernel;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\testmode\Traits\TestmodeFilterTrait;
 use Drupal\testmode\Testmode;
 
 /**
  * Base class for Testmode kernel tests.
  */
 abstract class TestmodeKernelTestBase extends KernelTestBase {
+
+  use TestmodeFilterTrait;
 
   /**
    * {@inheritdoc}

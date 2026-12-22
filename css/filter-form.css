@@ -1,0 +1,36 @@
+/**
+ * @file
+ * Layout of the conditions table of the Testmode filter form.
+ */
+
+.testmode-conditions td {
+  vertical-align: top;
+}
+
+/* Long field labels would otherwise push the values and Remove columns out of the table. */
+.testmode-conditions select {
+  width: 100%;
+  min-width: 10rem;
+  max-width: 18rem;
+}
+
+.testmode-conditions input.form-text {
+  width: 100%;
+  min-width: 14rem;
+}
+
+.testmode-conditions textarea {
+  width: 100%;
+  min-width: 12rem;
+}
+
+/* Claro sets a form item in a table cell inline, beside its description. */
+.testmode-conditions .form-item {
+  display: block;
+  margin-block: 0;
+}
+
+.testmode-conditions .form-item__description {
+  display: block;
+  max-width: 16rem;
+}
