@@ -270,6 +270,19 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that saving after an unapplied entity type change is rejected.
+   */
+  public function testValidateChangedEntityType(): void {
+    $form_state = $this->filterFormState('node', [['field' => 'title', 'operator' => 'LIKE', 'values' => []]]);
+    $form_state->setValues(['label' => 'Test', 'id' => 'test', 'entity_type' => 'user', 'conditions' => [0 => ['field' => 'title', 'operator' => 'LIKE', 'values' => 'x']], 'op' => 'Save']);
+
+    $this->container->get('form_builder')->submitForm($this->filterForm('add'), $form_state);
+
+    $this->assertSame(['entity_type' => 'Click <em>Update form</em> to load the fields of the new entity type before you save.'], array_map(strval(...), $form_state->getErrors()));
+    $this->assertNull(TestmodeFilter::load('test'));
+  }
+
+  /**
    * Tests the AJAX handlers that change the conditions.
    */
   public function testConditionHandlers(): void {

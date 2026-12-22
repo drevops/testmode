@@ -486,6 +486,14 @@ class TestmodeFilterForm extends EntityForm {
       return;
     }
 
+    // Without JavaScript, the conditions on the page still belong to the
+    // entity type that the form loaded with.
+    if ($entity_type_id !== (string) $form_state->get('entity_type')) {
+      $form_state->setErrorByName('entity_type', $this->t('Click <em>Update form</em> to load the fields of the new entity type before you save.'));
+
+      return;
+    }
+
     $conditions = (array) $form_state->get('conditions');
 
     if ($conditions === []) {
