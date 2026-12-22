@@ -38,11 +38,20 @@ class DrushCommandsTest extends TestmodeFunctionalTestBase {
     $status = $this->getOutputFromJSON();
     $this->assertIsArray($status);
     $this->assertSame('enabled', $status['mode']);
-    $this->assertSame(['content'], $status['views_node']);
-    $this->assertSame(['%example%'], $status['pattern_user']);
+    $this->assertSame(100, $status['search_api_max_items']);
+    $this->assertSame(['content'], $status['filters']['node_title']['include']);
+    $this->assertSame([['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%example%']]], $status['filters']['user_mail']['conditions']);
+
+    $this->drush('testmode:check');
+    $this->assertStringContainsString('3 enabled filters, no problems.', $this->getErrorOutput());
+
+    $this->saveFilter('drifted', 'node', [['field_code', 'LIKE', ['QA-%']]]);
+    $this->drush('testmode:check', [], [], NULL, NULL, 1);
+    $this->assertStringContainsString('Content has no field "field_code".', $this->getOutput() . $this->getErrorOutput());
+    $this->testmode->getFilter('drifted')?->delete();
 
     $this->drupalGet('/admin/config/development/testmode');
-    $this->assertSession()->pageTextContains('Test mode is enabled');
+    $this->assertSession()->pageTextContains('Test mode is enabled. Most likely');
 
     $this->drush('testmode:disable');
     $this->assertStringContainsString('[OK] Test mode disabled.', $this->getErrorOutput());
@@ -54,7 +63,7 @@ class DrushCommandsTest extends TestmodeFunctionalTestBase {
     $this->assertSame('disabled', $this->getOutput());
 
     $this->drupalGet('/admin/config/development/testmode');
-    $this->assertSession()->pageTextNotContains('Test mode is enabled');
+    $this->assertSession()->pageTextNotContains('Test mode is enabled. Most likely');
   }
 
 }

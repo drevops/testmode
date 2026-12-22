@@ -31,17 +31,16 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
    * higher weight than the other ones, so they are on the first page only
    * when filtered.
    *
-   * @param bool $list_term
-   *   Whether the term overview is configured for filtering.
+   * @param bool $terms_overview
+   *   Whether the filter applies to the terms overview page.
    */
   #[DataProvider('dataProviderTermOverview')]
-  public function testTermOverview(bool $list_term): void {
+  public function testTermOverview(bool $terms_overview): void {
     $this->config('taxonomy.settings')->set('terms_per_page_admin', 10)->save();
 
     $labels = $this->createEntities('term', 20);
 
-    $this->testmode->setTermPatterns($this->patterns('term'));
-    $this->testmode->setListTerm($list_term);
+    $this->filterByPatterns('term', $this->patterns('term'), ['include' => [], 'terms_overview' => $terms_overview]);
 
     $this->drupalLoginAdmin();
 
@@ -54,7 +53,7 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
     $this->drupalGet('/admin/structure/taxonomy/manage/testmode_tags/overview');
     $this->assertSession()->responseHeaderContains('X-Drupal-Dynamic-Cache', 'UNCACHEABLE');
 
-    if ($list_term) {
+    if ($terms_overview) {
       $this->assertLabels($labels['matching'], $labels['other']);
 
       return;
@@ -71,8 +70,8 @@ class TermOverviewTest extends TestmodeFunctionalTestBase {
    */
   public static function dataProviderTermOverview(): array {
     return [
-      'overview listed' => [TRUE],
-      'overview not listed' => [FALSE],
+      'terms overview on' => [TRUE],
+      'terms overview off' => [FALSE],
     ];
   }
 

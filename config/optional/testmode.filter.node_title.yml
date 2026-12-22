@@ -1,0 +1,19 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - node
+id: node_title
+label: 'Test content'
+entity_type: node
+applies_to:
+  include:
+    - content
+  exclude: {  }
+  terms_overview: false
+conditions:
+  -
+    field: title
+    operator: LIKE
+    values:
+      - '[TEST%'

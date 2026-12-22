@@ -1,0 +1,19 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - user
+id: user_mail
+label: 'Test users'
+entity_type: user
+applies_to:
+  include:
+    - user_admin_people
+  exclude: {  }
+  terms_overview: false
+conditions:
+  -
+    field: mail
+    operator: LIKE
+    values:
+      - '%example%'

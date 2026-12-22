@@ -6,10 +6,14 @@ namespace Drupal\testmode;
 
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\State\StateInterface;
 
 /**
- * Stores the test mode flag and the settings of the pattern filters.
+ * Stores the test mode flag and the global settings, and loads the filters.
+ *
+ * Each filter is a 'testmode_filter' config entity.
  *
  * @package Drupal\testmode
  */
@@ -20,9 +24,15 @@ class Testmode {
    */
   public const CACHE_VIEWS = 'testmode:views';
 
+  /**
+   * The Search API item limit when the setting is missing or invalid.
+   */
+  public const SEARCH_API_MAX_ITEMS = 100;
+
   public function __construct(
     protected ConfigFactoryInterface $configFactory,
     protected StateInterface $state,
+    protected EntityTypeManagerInterface $entityTypeManager,
   ) {
   }
 
@@ -90,25 +100,6 @@ class Testmode {
     return $this;
   }
 
-  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
-
-  /**
-   * Invalidate caches.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   *
-   * @deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use
-   *   \Drupal\testmode\Testmode::invalidateCaches() instead.
-   */
-  public function invalidateCahes(): Testmode {
-    @trigger_error('Testmode::invalidateCahes() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::invalidateCaches() instead.', E_USER_DEPRECATED);
-
-    return $this->invalidateCaches();
-  }
-
-  // phpcs:enable
-
   /**
    * Check if test mode is enabled.
    *
@@ -135,186 +126,35 @@ class Testmode {
   }
 
   /**
-   * Get node views machine names.
+   * Gets the filters.
    *
-   * @return string[]
-   *   Array of node views machine names.
+   * @return array<string, \Drupal\testmode\TestmodeFilterInterface>
+   *   The filters, keyed by ID, in the order of their IDs.
+   *
+   * @phpstan-impure
    */
-  public function getNodeViews(): array {
-    return $this->getList('views_node');
+  public function getFilters(): array {
+    $filters = array_filter($this->entityTypeManager->getStorage('testmode_filter')->loadMultiple(), static fn(EntityInterface $filter): bool => $filter instanceof TestmodeFilterInterface);
+    ksort($filters);
+
+    return $filters;
   }
 
   /**
-   * Set node views machine names.
+   * Gets a filter.
    *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
+   * @param string $id
+   *   The filter ID.
    *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
+   * @return \Drupal\testmode\TestmodeFilterInterface|null
+   *   The filter, or NULL when it does not exist.
+   *
+   * @phpstan-impure
    */
-  public function setNodeViews(array|string $value): Testmode {
-    return $this->saveSetting('views_node', self::multilineToArray($value));
-  }
+  public function getFilter(string $id): ?TestmodeFilterInterface {
+    $filter = $this->entityTypeManager->getStorage('testmode_filter')->load($id);
 
-  /**
-   * Get term views machine names.
-   *
-   * @return string[]
-   *   Array of term views machine names.
-   */
-  public function getTermViews(): array {
-    return $this->getList('views_term');
-  }
-
-  /**
-   * Set term views machine names.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setTermViews(array|string $value): Testmode {
-    return $this->saveSetting('views_term', self::multilineToArray($value));
-  }
-
-  /**
-   * Get list term flag.
-   *
-   * @return bool
-   *   TRUE if the flag is set, FALSE otherwise.
-   */
-  public function getListTerm(): bool {
-    return (bool) $this->configFactory->get('testmode.settings')->get('list_term');
-  }
-
-  /**
-   * Set list term flag.
-   *
-   * @param bool $value
-   *   Flag to set the value.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setListTerm(bool $value): Testmode {
-    return $this->saveSetting('list_term', $value);
-  }
-
-  // phpcs:disable Drupal.Commenting.Deprecated.DeprecatedMissingSeeTag, Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutStrict -- No change record exists to link.
-
-  /**
-   * Set list term flag.
-   *
-   * @param bool $value
-   *   Flag to set the value.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   *
-   * @deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use
-   *   \Drupal\testmode\Testmode::setListTerm() instead.
-   */
-  public function setTermsList(bool $value): Testmode {
-    @trigger_error('Testmode::setTermsList() is deprecated in testmode:2.9.0 and is removed from testmode:3.0.0. Use Testmode::setListTerm() instead.', E_USER_DEPRECATED);
-
-    return $this->setListTerm($value);
-  }
-
-  // phpcs:enable
-
-  /**
-   * Get user views machine names.
-   *
-   * @return string[]
-   *   Array of user views machine names.
-   */
-  public function getUserViews(): array {
-    return $this->getList('views_user');
-  }
-
-  /**
-   * Set user views machine names.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setUserViews(array|string $value): Testmode {
-    return $this->saveSetting('views_user', self::multilineToArray($value));
-  }
-
-  /**
-   * Get node patterns.
-   *
-   * @return string[]
-   *   Array of node patterns.
-   */
-  public function getNodePatterns(): array {
-    return $this->getList('pattern_node');
-  }
-
-  /**
-   * Set node patterns.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setNodePatterns(array|string $value): Testmode {
-    return $this->saveSetting('pattern_node', self::multilineToArray($value));
-  }
-
-  /**
-   * Get term patterns.
-   *
-   * @return string[]
-   *   Array of term patterns.
-   */
-  public function getTermPatterns(): array {
-    return $this->getList('pattern_term');
-  }
-
-  /**
-   * Set term patterns.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setTermPatterns(array|string $value): Testmode {
-    return $this->saveSetting('pattern_term', self::multilineToArray($value));
-  }
-
-  /**
-   * Get user patterns.
-   *
-   * @return string[]
-   *   Array of user patterns.
-   */
-  public function getUserPatterns(): array {
-    return $this->getList('pattern_user');
-  }
-
-  /**
-   * Set user patterns.
-   *
-   * @param string[]|string $value
-   *   String delimited by a new line or an array.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  public function setUserPatterns(array|string $value): Testmode {
-    return $this->saveSetting('pattern_user', self::multilineToArray($value));
+    return $filter instanceof TestmodeFilterInterface ? $filter : NULL;
   }
 
   /**
@@ -329,7 +169,7 @@ class Testmode {
   public function getSearchApiMaxItems(): int {
     $value = $this->configFactory->get('testmode.settings')->get('search_api_max_items');
 
-    return is_int($value) && $value > 0 ? $value : 100;
+    return is_int($value) && $value > 0 ? $value : self::SEARCH_API_MAX_ITEMS;
   }
 
   /**
@@ -349,43 +189,7 @@ class Testmode {
       throw new \InvalidArgumentException(sprintf('The Search API item limit must be 1 or more, %d given.', $value));
     }
 
-    return $this->saveSetting('search_api_max_items', $value);
-  }
-
-  /**
-   * Gets a list setting.
-   *
-   * @param string $key
-   *   The key under 'testmode.settings'.
-   *
-   * @return string[]
-   *   The stored list, or an empty array when the value is not an array.
-   */
-  protected function getList(string $key): array {
-    $value = $this->configFactory->get('testmode.settings')->get($key);
-
-    return is_array($value) ? $value : [];
-  }
-
-  /**
-   * Saves a setting.
-   *
-   * @param string $key
-   *   The key under 'testmode.settings'.
-   * @param mixed $value
-   *   The value to save.
-   *
-   * @return \Drupal\testmode\Testmode
-   *   Current class instance.
-   */
-  protected function saveSetting(string $key, mixed $value): Testmode {
-    $this->configFactory->getEditable('testmode.settings')->set($key, $value)->save();
-
-    // Views are filtered only in test mode, so only then do cached views
-    // depend on the settings.
-    if ($this->isTestMode()) {
-      $this->invalidateCaches();
-    }
+    $this->configFactory->getEditable('testmode.settings')->set('search_api_max_items', $value)->save();
 
     return $this;
   }
@@ -429,6 +233,24 @@ class Testmode {
     }
 
     return preg_match('/\A' . $regex . '\z/isu', $subject) === 1;
+  }
+
+  /**
+   * Match a subject to a wildcard pattern.
+   *
+   * @param string $pattern
+   *   The pattern, where '*' matches any number of characters. Every other
+   *   character matches itself.
+   * @param string $subject
+   *   String subject to match.
+   *
+   * @return bool
+   *   TRUE when the pattern matches the whole subject.
+   */
+  public static function matchWildcard(string $pattern, string $subject): bool {
+    $regex = str_replace('\*', '.*', preg_quote($pattern, '/'));
+
+    return preg_match('/\A' . $regex . '\z/su', $subject) === 1;
   }
 
   /**

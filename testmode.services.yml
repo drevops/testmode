@@ -5,5 +5,12 @@ services:
   _defaults:
     autowire: true
 
+  logger.channel.testmode:
+    parent: logger.channel_base
+    arguments: ['testmode']
+
   Drupal\testmode\Testmode: ~
-  Drupal\testmode\PatternFilter: ~
+  Drupal\testmode\FieldPathResolver: ~
+  Drupal\testmode\FilterListings: ~
+  Drupal\testmode\FilterChecker: ~
+  Drupal\testmode\FilterQuery: ~

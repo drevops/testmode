@@ -16,19 +16,14 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Reports whether test mode is on, with the configured views and patterns.
+ * Reports whether test mode is on, with the global settings and the filters.
  */
-#[AsCommand(name: self::NAME, description: 'Show whether test mode is on, with the views and patterns it filters by.')]
+#[AsCommand(name: self::NAME, description: 'Show whether test mode is on, with the filters and their views and conditions.')]
 #[CLI\Formatter(returnType: PropertyList::class, defaultFormatter: 'table')]
 #[CLI\FieldLabels(labels: [
   'mode' => 'Test mode',
-  'views_node' => 'Node views',
-  'views_term' => 'Term views',
-  'list_term' => 'Terms overview',
-  'views_user' => 'User views',
-  'pattern_node' => 'Node title patterns',
-  'pattern_term' => 'Term name patterns',
-  'pattern_user' => 'User mail patterns',
+  'search_api_max_items' => 'Search API items',
+  'filters' => 'Filters',
 ])]
 final class TestmodeStatusCommand extends Command {
 
@@ -66,22 +61,32 @@ final class TestmodeStatusCommand extends Command {
    * Builds the status of test mode.
    *
    * @return \Consolidation\OutputFormatters\StructuredData\PropertyList
-   *   The mode, the list settings and the patterns.
+   *   The mode, the Search API item limit and, under 'filters', the label,
+   *   entity type, status, listings and conditions of each filter, keyed by
+   *   filter ID.
    */
   protected function status(): PropertyList {
+    $filters = [];
+    foreach ($this->testmode->getFilters() as $id => $filter) {
+      $filters[$id] = [
+        'label' => (string) $filter->label(),
+        'entity_type' => $filter->getTargetEntityTypeId(),
+        'status' => $filter->status() ? 'enabled' : 'disabled',
+        'include' => $filter->getInclude(),
+        'exclude' => $filter->getExclude(),
+        'terms_overview' => $filter->includesTermsOverview(),
+        'conditions' => $filter->getConditions(),
+      ];
+    }
+
     $status = new PropertyList([
       'mode' => $this->testmode->isTestMode() ? 'enabled' : 'disabled',
-      'views_node' => $this->testmode->getNodeViews(),
-      'views_term' => $this->testmode->getTermViews(),
-      'list_term' => $this->testmode->getListTerm(),
-      'views_user' => $this->testmode->getUserViews(),
-      'pattern_node' => $this->testmode->getNodePatterns(),
-      'pattern_term' => $this->testmode->getTermPatterns(),
-      'pattern_user' => $this->testmode->getUserPatterns(),
+      'search_api_max_items' => $this->testmode->getSearchApiMaxItems(),
+      'filters' => $filters,
     ]);
 
     // Applies to the table, CSV and list formats only, so JSON and YAML keep
-    // the lists and the boolean.
+    // the lists.
     $status->addRendererFunction(self::renderCell(...));
 
     return $status;
@@ -96,15 +101,36 @@ final class TestmodeStatusCommand extends Command {
    *   The value.
    *
    * @return mixed
-   *   A list as comma-separated values, a boolean as 'yes' or 'no', or any
-   *   other value unchanged.
+   *   The filters as 1 line each, or any other value unchanged.
    */
   protected static function renderCell(mixed $key, mixed $value): mixed {
-    return match (TRUE) {
-      is_array($value) => implode(', ', $value),
-      is_bool($value) => $value ? 'yes' : 'no',
-      default => $value,
-    };
+    return is_array($value) ? implode(PHP_EOL, array_map(self::renderFilter(...), array_keys($value), $value)) : $value;
+  }
+
+  /**
+   * Renders a filter as text.
+   *
+   * @param int|string $id
+   *   The filter ID.
+   * @param array<string, mixed> $value
+   *   The filter values from status().
+   *
+   * @return string
+   *   The filter as '<id> (<entity type>, <status>): views: ...; conditions:
+   *   ...', with 'except' entries and the terms overview page when set.
+   */
+  protected static function renderFilter(int|string $id, array $value): string {
+    $views = implode(', ', $value['include'] ?? []);
+    if (($value['exclude'] ?? []) !== []) {
+      $views .= ' except ' . implode(', ', $value['exclude']);
+    }
+    if (!empty($value['terms_overview'])) {
+      $views .= ($views === '' ? '' : ', ') . 'terms overview';
+    }
+
+    $conditions = array_map(static fn(array $condition): string => sprintf('%s %s %s', $condition['field'], $condition['operator'], implode('|', $condition['values'])), $value['conditions'] ?? []);
+
+    return sprintf('%s (%s, %s): views: %s; conditions: %s', $id, $value['entity_type'] ?? '', $value['status'] ?? '', $views === '' ? 'none' : $views, $conditions === [] ? 'none' : implode(' AND ', $conditions));
   }
 
 }

@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace Drupal\testmode\Form;
 
-use Drupal\Component\Render\FormattableMarkup;
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Link;
-use Drupal\Core\Url;
+use Drupal\Core\Render\Markup;
+use Drupal\testmode\FilterChecker;
 use Drupal\testmode\Testmode;
+use Drupal\testmode\TestmodeFilterInterface;
 
 /**
- * Settings form for a module.
+ * Shows the general settings of test mode and the list of filters.
  */
 class SettingsForm extends ConfigFormBase {
 
@@ -22,6 +24,8 @@ class SettingsForm extends ConfigFormBase {
     ConfigFactoryInterface $config_factory,
     TypedConfigManagerInterface $typedConfigManager,
     protected Testmode $testmode,
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected FilterChecker $checker,
   ) {
     parent::__construct($config_factory, $typedConfigManager);
   }
@@ -45,110 +49,91 @@ class SettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    $form['description'] = [
-      '#markup' => $this->t('Test mode is used to alter existing site data so it does not interfere with tests. For example, a list of content would have only content items created during a test.'),
+    $form['drift'] = $this->buildDrift();
+
+    $form['general'] = [
+      '#type' => 'details',
+      '#title' => $this->t('General'),
+      '#open' => TRUE,
     ];
 
-    $form['mode'] = [
+    $form['general']['mode'] = [
       '#type' => 'radios',
       '#title' => $this->t('Test mode'),
-      '#description' => $this->t('Enable test mode when debugging tests.'),
+      '#description' => $this->t('Filters apply only while test mode is enabled. Enable it to debug a test by hand.'),
       '#options' => [1 => $this->t('Enabled'), 0 => $this->t('Disabled')],
       '#default_value' => $this->testmode->isTestMode() ? 1 : 0,
     ];
 
-    $form['lists'] = [
-      '#type' => 'details',
-      '#title' => $this->t('Lists'),
-      '#description' => $this->t('A list of Drupal views to apply the filtering to.'),
-      '#collapsible' => TRUE,
-      '#open' => TRUE,
-    ];
-
-    $form['lists']['views_node'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Node'),
-      '#description' => $this->t('A list of node views. One view name per line.'),
-      '#rows' => '4',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getNodeViews()),
-    ];
-
-    $form['lists']['views_term'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Term'),
-      '#description' => $this->t('A list of terms views. One view name per line.'),
-      '#rows' => '4',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getTermViews()),
-    ];
-    $form['lists']['list_term'] = [
-      '#type' => 'checkbox',
-      '#title' => $this->t('Include Taxonomy Terms Overview'),
-      '#description' => $this->t('Core Taxonomy Terms Overview page does not use Views. Check this if filtering should apply to this page.'),
-      '#default_value' => $this->testmode->getListTerm(),
-    ];
-
-    $form['lists']['views_user'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('User'),
-      '#description' => $this->t('A list of user views. One view name per line.'),
-      '#rows' => '4',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getUserViews()),
-    ];
-
-    $form['lists']['search_api_max_items'] = [
+    $form['general']['search_api_max_items'] = [
       '#type' => 'number',
       '#title' => $this->t('Maximum matching items for Search API views'),
-      '#description' => $this->t('Search API cannot match the patterns, so Testmode finds the items that match them in the database and limits the search to the IDs of those items. The search still runs in Search API, with its keywords, filters and sorting. Testmode uses at most this many IDs, starting from the highest, which belong to the newest items.'),
+      '#description' => $this->t("Search API can't match patterns, so Testmode finds the matching items in the database and limits the search to their IDs. It keeps at most this many IDs per entity type, starting with the newest items."),
       '#min' => 1,
       '#required' => TRUE,
       '#default_value' => $this->testmode->getSearchApiMaxItems(),
     ];
 
-    $like_doc_link = Link::fromTextAndUrl($this->t('MySQL LIKE'), Url::fromUri('https://dev.mysql.com/doc/refman/8.0/en/string-comparison-functions.html#operator_like'))->toString();
+    $form = parent::buildForm($form, $form_state);
 
-    $like_doc = '<ul>';
-    $like_doc .= '<li><code>%</code> matches any number of characters, even zero characters.</li>';
-    $like_doc .= '<li><code>_</code> matches exactly one character.</li>';
-    $like_doc .= '<li><code>\%</code> matches one <code>%</code> character.</li>';
-    $like_doc .= '<li><code>\_</code> matches one <code>_</code> character.</li>';
-    $like_doc .= '</ul>';
-
-    $form['patterns'] = [
-      '#type' => 'details',
-      '#title' => $this->t('Patterns'),
-      '#description' => $this->t('Patterns below are used to filter out content and have @like_doc_link syntax: @like_doc Content items that do not match these patterns will be filtered out.', [
-        '@like_doc_link' => $like_doc_link,
-        '@like_doc' => new FormattableMarkup($like_doc, []),
-      ]),
-      '#collapsible' => TRUE,
-      '#open' => TRUE ,
+    $form['filters'] = [
+      '#type' => 'container',
+      '#weight' => 100,
     ];
 
-    $form['patterns']['pattern_node'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Node title'),
-      '#description' => $this->t('A list of node patterns. One pattern per line.'),
-      '#rows' => '3',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getNodePatterns()),
+    $form['filters']['title'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'h2',
+      '#value' => $this->t('Filters'),
     ];
 
-    $form['patterns']['pattern_term'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Term name'),
-      '#description' => $this->t('A list of term patterns. One pattern per line.'),
-      '#rows' => '3',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getTermPatterns()),
+    $form['filters']['description'] = [
+      '#markup' => '<p>' . $this->t('A filter keeps the items of 1 entity type that match <strong>all</strong> of its conditions, in the listings it applies to. When several filters apply to a listing, an item stays if it matches <strong>any</strong> of them. A listing that no filter applies to shows every item.') . '</p>',
     ];
 
-    $form['patterns']['pattern_user'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('User mail'),
-      '#description' => $this->t('A list of user mail patterns. One pattern per line.'),
-      '#rows' => '3',
-      '#default_value' => Testmode::arrayToMultiline($this->testmode->getUserPatterns()),
-    ];
+    $form['filters']['list'] = $this->entityTypeManager->getListBuilder('testmode_filter')->render();
 
-    return parent::buildForm($form, $form_state);
+    return $form;
+  }
+
+  /**
+   * Builds the warning about filters with problems.
+   *
+   * @return array<string, mixed>
+   *   A status messages element, or an empty array when no enabled filter has
+   *   problems.
+   */
+  protected function buildDrift(): array {
+    $problems = $this->checker->check();
+
+    if ($problems === []) {
+      return [];
+    }
+
+    $links = [];
+    $has_error = FALSE;
+    foreach ($problems as $id => $filter_problems) {
+      $filter = $this->testmode->getFilter((string) $id);
+      $links[] = $filter instanceof TestmodeFilterInterface ? (string) $filter->toLink(NULL, 'edit-form')->toString() : Html::escape((string) $id);
+      $has_error = $has_error || in_array(FilterChecker::ERROR, array_column($filter_problems, 'severity'), TRUE);
+    }
+
+    $message = $this->formatPlural(
+      count($problems),
+      'The drift check found problems in 1 filter: @filters. The <em>Status</em> column of the <em>Filters</em> table lists them, and <code>drush testmode:check</code> fails until they are fixed.',
+      'The drift check found problems in @count filters: @filters. The <em>Status</em> column of the <em>Filters</em> table lists them, and <code>drush testmode:check</code> fails until they are fixed.',
+      ['@filters' => Markup::create(implode(', ', $links))],
+    );
+
+    return [
+      '#theme' => 'status_messages',
+      '#message_list' => [$has_error ? 'error' : 'warning' => [$message]],
+      '#status_headings' => [
+        'error' => $this->t('Error message'),
+        'warning' => $this->t('Warning message'),
+      ],
+      '#weight' => -100,
+    ];
   }
 
   /**
@@ -157,14 +142,7 @@ class SettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     parent::submitForm($form, $form_state);
 
-    $this->testmode->setNodeViews((string) $form_state->getValue('views_node'));
-    $this->testmode->setTermViews((string) $form_state->getValue('views_term'));
-    $this->testmode->setListTerm((bool) $form_state->getValue('list_term'));
-    $this->testmode->setUserViews((string) $form_state->getValue('views_user'));
     $this->testmode->setSearchApiMaxItems((int) ($form_state->getValue('search_api_max_items') ?? $this->testmode->getSearchApiMaxItems()));
-    $this->testmode->setNodePatterns((string) $form_state->getValue('pattern_node'));
-    $this->testmode->setTermPatterns((string) $form_state->getValue('pattern_term'));
-    $this->testmode->setUserPatterns((string) $form_state->getValue('pattern_user'));
     $this->testmode->toggleTestMode((bool) $form_state->getValue('mode'));
   }
 

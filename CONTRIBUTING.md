@@ -63,8 +63,8 @@ To build another Drupal version for 1 run, set `DRUPAL_VERSION` when you run the
 # Newest stable Drupal 11 release.
 DRUPAL_VERSION=11 ahoy build
 
-# Newest Drupal 11.4.x patch release.
-DRUPAL_VERSION=11.4.0 ahoy build
+# Newest Drupal 11.5.x patch release.
+DRUPAL_VERSION=11.5.0 ahoy build
 
 # Newest Drupal 11 beta, release candidate or stable release.
 DRUPAL_VERSION=11@beta ahoy build

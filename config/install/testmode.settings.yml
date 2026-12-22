@@ -1,13 +1,1 @@
-views_node:
-  - content
-views_term: []
-list_term: true
-views_user:
-  - user_admin_people
-pattern_node:
-  - '[TEST%'
-pattern_term:
-  - '[TEST%'
-pattern_user:
-  - '%example%'
 search_api_max_items: 100
