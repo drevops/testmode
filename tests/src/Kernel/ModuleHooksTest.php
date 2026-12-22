@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\testmode\Hook\TestmodeHooks;
@@ -104,6 +105,50 @@ class ModuleHooksTest extends TestmodeKernelTestBase {
       'query_testmode_filter_alter' => ['query_testmode_filter_alter'],
       'query_taxonomy_term_access_alter' => ['query_taxonomy_term_access_alter'],
       'page_bottom' => ['page_bottom'],
+      'runtime_requirements' => ['runtime_requirements'],
+    ];
+  }
+
+  /**
+   * Tests the status report entry of the filters.
+   *
+   * @param array<int, array{0: string, 1: string}> $filters
+   *   Filters to add, as [ID, field] pairs on users.
+   * @param \Drupal\Core\Extension\Requirement\RequirementSeverity $severity
+   *   The expected severity.
+   * @param string $value
+   *   The expected value.
+   */
+  #[DataProvider('dataProviderRuntimeRequirements')]
+  public function testRuntimeRequirements(array $filters, RequirementSeverity $severity, string $value): void {
+    foreach ($this->testmode->getFilters() as $filter) {
+      $filter->delete();
+    }
+
+    foreach ($filters as [$id, $field]) {
+      $this->saveFilter($id, 'user', [[$field, 'LIKE', ['%example%']]], ['label' => 'Label of ' . $id]);
+    }
+
+    $requirement = $this->service(TestmodeHooks::class)->runtimeRequirements()['testmode_filters'];
+
+    $this->assertSame($severity, $requirement['severity']);
+    $this->assertSame($value, (string) $requirement['value']);
+
+    if ($filters !== [] && $severity !== RequirementSeverity::OK) {
+      $this->assertStringContainsString('Label of ' . $filters[0][0], (string) $requirement['description']);
+    }
+  }
+
+  /**
+   * Data provider for testRuntimeRequirements().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderRuntimeRequirements(): array {
+    return [
+      'no problems' => [[], RequirementSeverity::OK, 'No problems'],
+      'filter with an error' => [[['broken', 'field_missing']], RequirementSeverity::Error, '1 filter has problems'],
     ];
   }
 

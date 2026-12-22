@@ -97,8 +97,8 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $cache->set('testmode_probe', TRUE, Cache::PERMANENT, [$tag]);
 
     match ($change) {
-      'save filter' => $this->setFilter('media', ['patterns' => ['[TEST%']]),
-      'delete filter' => $this->testmode->getFilter('node')?->delete(),
+      'save filter' => $this->saveFilter('test', 'node', [['title', 'LIKE', ['[TEST%']]]),
+      'delete filter' => $this->testmode->getFilter('node_title')?->delete(),
       'save settings' => $this->testmode->setSearchApiMaxItems(50),
       default => throw new \InvalidArgumentException(sprintf('Unknown change "%s".', $change)),
     };
@@ -126,40 +126,23 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
   public function testInstalledFilters(): void {
     $this->assertSame(100, $this->testmode->getSearchApiMaxItems());
 
-    $filters = $this->testmode->getFilters();
-    $this->assertSame(['node', 'taxonomy_term', 'user'], array_keys($filters));
-
-    $this->assertSame(['content'], $filters['node']->getViews());
-    $this->assertSame(['[TEST%'], $filters['node']->getPatterns());
-    $this->assertSame([], $filters['node']->getFields());
-
-    $this->assertSame([], $filters['taxonomy_term']->getViews());
-    $this->assertSame(['[TEST%'], $filters['taxonomy_term']->getPatterns());
-    $this->assertTrue($filters['taxonomy_term']->getSetting('overview'));
-
-    $this->assertSame(['user_admin_people'], $filters['user']->getViews());
-    $this->assertSame(['%example%'], $filters['user']->getPatterns());
-    $this->assertSame(['mail'], $filters['user']->getFields());
+    $this->assertSame([
+      'node_title' => ['Test content', 'node', ['content'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[TEST%']]], TRUE],
+      'taxonomy_term_name' => ['Test terms', 'taxonomy_term', [], TRUE, [['field' => 'name', 'operator' => 'LIKE', 'values' => ['[TEST%']]], TRUE],
+      'user_mail' => ['Test users', 'user', ['user_admin_people'], FALSE, [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%example%']]], TRUE],
+    ], $this->filterSummaries());
   }
 
   /**
-   * Tests loading and creating filters.
+   * Tests loading filters.
    */
   public function testFilters(): void {
-    $this->setFilter('media', ['views' => ['media']]);
-    $this->setFilter('comment', ['views' => ['comment']]);
+    $this->saveFilter('media_names', 'node', [['title', 'LIKE', ['[TEST%']]]);
+    $this->saveFilter('comments', 'node', [['title', 'LIKE', ['[TEST%']]]);
 
-    $this->assertSame(['comment', 'media', 'node', 'taxonomy_term', 'user'], array_keys($this->testmode->getFilters()), 'The filters are sorted by ID.');
-    $this->assertSame(['media'], $this->testmode->getFilter('media')?->getViews());
+    $this->assertSame(['comments', 'media_names', 'node_title', 'taxonomy_term_name', 'user_mail'], array_keys($this->testmode->getFilters()), 'The filters are sorted by ID.');
+    $this->assertSame('node', $this->testmode->getFilter('media_names')?->getTargetEntityTypeId());
     $this->assertNull($this->testmode->getFilter('missing'));
-
-    $existing = $this->testmode->getOrCreateFilter('media');
-    $this->assertFalse($existing->isNew());
-
-    $new = $this->testmode->getOrCreateFilter('file');
-    $this->assertTrue($new->isNew());
-    $this->assertSame('file', $new->id());
-    $this->assertNull($this->testmode->getFilter('file'), 'A created filter is not saved.');
   }
 
   /**
@@ -239,22 +222,19 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
    *   The 2.x settings.
    * @param string[] $existing
    *   The IDs of the filters that exist before the update.
-   * @param array<string, array<string, mixed>> $expected
-   *   The expected filters, keyed by ID, with their views, patterns, fields
-   *   and settings.
+   * @param array<string, array<int, mixed>> $expected
+   *   The expected filters, keyed by ID, as returned by filterSummaries().
    * @param string $expected_message
    *   The expected message of the update.
-   * @param array<string, array<string, mixed>> $existing_values
-   *   Values to save on the existing filters before the update, keyed by ID.
    */
   #[DataProvider('dataProviderPostUpdateFilters')]
-  public function testPostUpdateFilters(array $stored, array $existing, array $expected, string $expected_message, array $existing_values = []): void {
-    foreach (array_diff(array_keys($this->testmode->getFilters()), $existing) as $entity_type_id) {
-      $this->testmode->getFilter($entity_type_id)?->delete();
+  public function testPostUpdateFilters(array $stored, array $existing, array $expected, string $expected_message): void {
+    foreach (array_diff(array_keys($this->testmode->getFilters()), $existing) as $id) {
+      $this->testmode->getFilter((string) $id)?->delete();
     }
 
-    foreach ($existing_values as $entity_type_id => $values) {
-      $this->setFilter($entity_type_id, $values);
+    if (in_array('node_title', $existing, TRUE)) {
+      $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[KEEP%']]], ['include' => ['frontpage'], 'label' => 'Kept']);
     }
 
     // The 2.x keys are not in the 3.x schema, so they are written to storage.
@@ -265,12 +245,7 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
     $this->assertSame($expected_message, testmode_post_update_filters());
 
     $this->assertSame(['search_api_max_items' => 100], array_diff_key($this->config('testmode.settings')->getRawData(), ['_core' => TRUE]), 'Only the 3.x settings remain.');
-
-    $filters = [];
-    foreach ($this->testmode->getFilters() as $entity_type_id => $filter) {
-      $filters[$entity_type_id] = ['views' => $filter->getViews(), 'patterns' => $filter->getPatterns(), 'fields' => $filter->getFields(), 'settings' => $filter->getSettings()];
-    }
-    $this->assertSame($expected, $filters);
+    $this->assertSame($expected, $this->filterSummaries());
   }
 
   /**
@@ -290,58 +265,85 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
       'pattern_user' => ['%example%'],
     ];
 
-    $node = ['views' => ['content'], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []];
-    $term = ['views' => [], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => ['overview' => TRUE]];
-    $user = ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'fields' => ['mail'], 'settings' => []];
+    $node = ['Test content', 'node', ['content'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[TEST%']]], TRUE];
+    $term = ['Test terms', 'taxonomy_term', [], TRUE, [['field' => 'name', 'operator' => 'LIKE', 'values' => ['[TEST%']]], TRUE];
+    $user = ['Test users', 'user', ['user_admin_people'], FALSE, [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%example%']]], TRUE];
 
     return [
       '2.x defaults' => [
         $legacy_defaults,
         [],
-        ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
-        'Moved the 2.x settings of Testmode into the filters of: node, taxonomy_term, user.',
+        ['node_title' => $node, 'taxonomy_term_name' => $term, 'user_mail' => $user],
+        'Moved the 2.x settings of Testmode into the filters: node_title, taxonomy_term_name, user_mail.',
       ],
-      'empty lists, terms overview off' => [
-        ['views_node' => [], 'views_term' => [], 'list_term' => FALSE, 'views_user' => [], 'pattern_node' => [], 'pattern_term' => [], 'pattern_user' => []],
+      'custom lists, terms overview off' => [
+        ['views_node' => ['content', 'frontpage'], 'pattern_node' => ['[QA%', '[TEST%'], 'views_term' => ['taxonomy_term'], 'pattern_term' => ['[TEST%'], 'list_term' => FALSE],
         [],
-        [],
-        'Removed the 2.x settings of Testmode. No filter was created.',
+        [
+          'node_title' => ['Test content', 'node', ['content', 'frontpage'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[QA%', '[TEST%']]], TRUE],
+          'taxonomy_term_name' => ['Test terms', 'taxonomy_term', ['taxonomy_term'], FALSE, [['field' => 'name', 'operator' => 'LIKE', 'values' => ['[TEST%']]], TRUE],
+        ],
+        'Moved the 2.x settings of Testmode into the filters: node_title, taxonomy_term_name.',
       ],
-      'empty lists, terms overview on' => [
-        ['views_term' => [], 'pattern_term' => [], 'list_term' => TRUE],
+      'no patterns' => [
+        ['views_node' => ['content'], 'pattern_node' => []],
         [],
-        ['taxonomy_term' => ['views' => [], 'patterns' => [], 'fields' => [], 'settings' => ['overview' => TRUE]]],
-        'Moved the 2.x settings of Testmode into the filters of: taxonomy_term.',
+        ['node_title' => ['Test content', 'node', ['content'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => []]], FALSE]],
+        'Moved the 2.x settings of Testmode into the filters: node_title.',
       ],
       'existing filter kept' => [
         $legacy_defaults,
-        ['node'],
-        ['node' => ['views' => ['frontpage'], 'patterns' => ['[KEEP%'], 'fields' => [], 'settings' => []], 'taxonomy_term' => $term, 'user' => $user],
-        'Moved the 2.x settings of Testmode into the filters of: taxonomy_term, user.',
-        ['node' => ['views' => ['frontpage'], 'patterns' => ['[KEEP%']]],
+        ['node_title'],
+        [
+          'node_title' => ['Kept', 'node', ['frontpage'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[KEEP%']]], TRUE],
+          'taxonomy_term_name' => $term,
+          'user_mail' => $user,
+        ],
+        'Moved the 2.x settings of Testmode into the filters: taxonomy_term_name, user_mail.',
       ],
       'no 2.x settings' => [
         [],
-        ['node', 'taxonomy_term', 'user'],
-        ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
+        ['node_title', 'taxonomy_term_name', 'user_mail'],
+        [
+          'node_title' => ['Kept', 'node', ['frontpage'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[KEEP%']]], TRUE],
+          'taxonomy_term_name' => $term,
+          'user_mail' => $user,
+        ],
         'Removed the 2.x settings of Testmode. No filter was created.',
       ],
       'wrongly typed lists' => [
         ['views_node' => 'content', 'pattern_node' => ['a' => '[TEST%']],
         [],
-        ['node' => ['views' => [], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []]],
-        'Moved the 2.x settings of Testmode into the filters of: node.',
+        ['node_title' => ['Test content', 'node', [], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[TEST%']]], TRUE]],
+        'Moved the 2.x settings of Testmode into the filters: node_title.',
       ],
     ];
   }
 
   /**
-   * Tests that a list keeps an entry of '0'.
+   * Tests that an include list keeps an entry of '0'.
    */
   public function testZeroEntryKept(): void {
-    $this->setFilter('node', ['views' => "0\ncontent"]);
+    $filter = $this->saveFilter('test', 'node', [['title', 'LIKE', ['[TEST%']]], ['include' => "0\ncontent"]);
 
-    $this->assertSame(['0', 'content'], $this->testmode->getFilter('node')?->getViews());
+    $this->assertSame(['0', 'content'], $filter->getInclude());
+  }
+
+  /**
+   * Summarizes the saved filters.
+   *
+   * @return array<string, array<int, mixed>>
+   *   The label, entity type, include list, terms overview option, conditions
+   *   and status of each filter, keyed by ID.
+   */
+  protected function filterSummaries(): array {
+    $summaries = [];
+
+    foreach ($this->testmode->getFilters() as $id => $filter) {
+      $summaries[$id] = [(string) $filter->label(), $filter->getTargetEntityTypeId(), $filter->getInclude(), $filter->includesTermsOverview(), $filter->getConditions(), $filter->status()];
+    }
+
+    return $summaries;
   }
 
 }

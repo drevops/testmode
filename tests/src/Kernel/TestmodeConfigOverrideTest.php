@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
+use Drupal\Component\Utility\NestedArray;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -27,10 +28,10 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
   /**
    * Tests that the values of a filter reflect $config[...] overrides.
    *
-   * @param string $entity_type_id
-   *   The entity type ID of the filter.
-   * @param string $name
-   *   The overridden value: 'views', 'patterns', 'fields' or 'settings'.
+   * @param string $id
+   *   The filter ID.
+   * @param string[] $parents
+   *   The keys of the overridden value.
    * @param mixed $override
    *   The value installed as the $GLOBALS['config'] override.
    * @param string $getter
@@ -39,13 +40,14 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
    *   The value before the override is installed.
    */
   #[DataProvider('dataProviderFilterOverride')]
-  public function testFilterOverride(string $entity_type_id, string $name, mixed $override, string $getter, mixed $expected_before): void {
-    $this->assertSame($expected_before, $this->testmode->getFilter($entity_type_id)?->{$getter}());
+  public function testFilterOverride(string $id, array $parents, mixed $override, string $getter, mixed $expected_before): void {
+    $this->assertSame($expected_before, $this->testmode->getFilter($id)?->{$getter}());
 
-    $GLOBALS['config']['testmode.filter.' . $entity_type_id][$name] = $override;
+    $GLOBALS['config']['testmode.filter.' . $id] ??= [];
+    NestedArray::setValue($GLOBALS['config']['testmode.filter.' . $id], $parents, $override);
     $this->resetFilters();
 
-    $this->assertSame($override, $this->testmode->getFilter($entity_type_id)?->{$getter}());
+    $this->assertSame($override, $this->testmode->getFilter($id)?->{$getter}());
   }
 
   /**
@@ -56,11 +58,17 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderFilterOverride(): array {
     return [
-      'node views' => ['node', 'views', ['content', 'my_view'], 'getViews', ['content']],
-      'user patterns' => ['user', 'patterns', ['%qa%'], 'getPatterns', ['%example%']],
-      'node fields' => ['node', 'fields', ['uuid'], 'getFields', []],
-      'user fields' => ['user', 'fields', ['name'], 'getFields', ['mail']],
-      'term settings' => ['taxonomy_term', 'settings', ['overview' => FALSE], 'getSettings', ['overview' => TRUE]],
+      'include' => ['node_title', ['applies_to', 'include'], ['content', 'my_view'], 'getInclude', ['content']],
+      'exclude' => ['node_title', ['applies_to', 'exclude'], ['frontpage'], 'getExclude', []],
+      'terms overview' => ['taxonomy_term_name', ['applies_to', 'terms_overview'], FALSE, 'includesTermsOverview', TRUE],
+      'conditions' => [
+        'user_mail',
+        ['conditions'],
+        [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%qa%']]],
+        'getConditions',
+        [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%example%']]],
+      ],
+      'status' => ['node_title', ['status'], FALSE, 'status', TRUE],
     ];
   }
 
@@ -68,11 +76,11 @@ class TestmodeConfigOverrideTest extends TestmodeKernelTestBase {
    * Tests that an override of a filter that is not stored has no effect.
    */
   public function testOverrideWithoutFilter(): void {
-    $GLOBALS['config']['testmode.filter.media'] = ['id' => 'media', 'views' => ['media'], 'patterns' => ['[TEST%']];
+    $GLOBALS['config']['testmode.filter.extra'] = ['id' => 'extra', 'entity_type' => 'node', 'applies_to' => ['include' => ['*']]];
     $this->resetFilters();
 
-    $this->assertNull($this->testmode->getFilter('media'));
-    $this->assertSame(['node', 'taxonomy_term', 'user'], array_keys($this->testmode->getFilters()));
+    $this->assertNull($this->testmode->getFilter('extra'));
+    $this->assertSame(['node_title', 'taxonomy_term_name', 'user_mail'], array_keys($this->testmode->getFilters()));
   }
 
   /**

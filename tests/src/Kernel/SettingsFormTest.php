@@ -6,14 +6,15 @@ namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Routing\RouteMatch;
-use Drupal\testmode\Controller\TestmodeFilterController;
+use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\node\Entity\Node;
+use Drupal\node\Entity\NodeType;
+use Drupal\testmode\Entity\TestmodeFilter;
 use Drupal\testmode\Form\SettingsForm;
 use Drupal\testmode\Form\TestmodeFilterForm;
-use Drupal\testmode\TestmodeFilterInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Route;
 
 /**
@@ -24,6 +25,8 @@ use Symfony\Component\Routing\Route;
 #[Group('Testmode')]
 #[RunTestsInSeparateProcesses]
 class SettingsFormTest extends TestmodeKernelTestBase {
+
+  use UserCreationTrait;
 
   /**
    * {@inheritdoc}
@@ -39,7 +42,6 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     'node',
     'taxonomy',
     'views',
-    'entity_test',
     'testmode',
   ];
 
@@ -52,41 +54,77 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
     $this->installEntitySchema('taxonomy_term');
+    $this->installSchema('node', ['node_access']);
+    $this->installSchema('user', ['users_data']);
     $this->installConfig(['system', 'views', 'user', 'node', 'taxonomy']);
+
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    NodeType::create(['type' => 'page', 'name' => 'Basic page'])->save();
   }
 
   /**
    * Tests that the settings page shows the general settings and the filters.
    */
   public function testBuildSettingsForm(): void {
+    $this->setUpCurrentUser([], ['administer site configuration']);
     $this->testmode->setSearchApiMaxItems(50);
     $this->testmode->enableTestMode();
-    $this->setFilter('entity_test', ['views' => ['entity_test_view', 'media_*'], 'patterns' => ['[TEST%', '[QA%'], 'fields' => ['name', 'uuid']]);
+    $this->saveFilter('qa_pages', 'node', [['type', '=', ['page']], ['uid.entity.mail', 'LIKE', ['%@qa.test', '%@qa.dev']]], ['include' => ['*'], 'exclude' => ['content'], 'label' => 'QA pages']);
+    $this->saveFilter('off', 'node', [['title', 'LIKE', ['x']]], ['status' => FALSE, 'label' => 'Off']);
 
     $form = $this->container->get('form_builder')->getForm(SettingsForm::class);
 
     $this->assertSame('testmode_config_form', $form['#form_id']);
     $this->assertSame(1, $form['general']['mode']['#default_value']);
     $this->assertSame(50, $form['general']['search_api_max_items']['#default_value']);
-    $this->assertSame('entity.testmode_filter.add_page', $form['filters']['add']['#url']->getRouteName());
+    $this->assertSame('entity.testmode_filter.add_form', $form['filters']['add']['#url']->getRouteName());
+    $this->assertArrayNotHasKey('#theme', $form['drift'], 'No filter has problems.');
 
     $rows = $form['filters']['list']['table']['#rows'] ?? [];
-    $this->assertSame(['node', 'taxonomy_term', 'entity_test', 'user'], array_keys($rows), 'The filters are sorted by label.');
+    $this->assertSame(['off', 'qa_pages', 'node_title', 'taxonomy_term_name', 'user_mail'], array_keys($rows), 'The filters are sorted by label.');
 
-    $this->assertSame('Test entity (entity_test)', (string) $rows['entity_test']['entity_type']);
-    $this->assertSame('entity_test_view, media_*', (string) $rows['entity_test']['views']);
-    $this->assertSame('[TEST%, [QA%', (string) $rows['entity_test']['patterns']);
-    $this->assertSame('name, uuid', (string) $rows['entity_test']['fields']);
-    $this->assertSame('Label', (string) $rows['node']['fields']);
-    $this->assertSame('Terms overview', (string) $rows['taxonomy_term']['views']);
-    $this->assertSame('mail', (string) $rows['user']['fields']);
+    $this->assertSame('Content', (string) $rows['qa_pages']['entity_type']);
+    $this->assertSame('All Content views except content', $rows['qa_pages']['applies_to']);
+    $this->assertSame(['Content type is Basic page', 'Authored by → Email matches %@qa.test or %@qa.dev'], $rows['qa_pages']['conditions']['data']['#items']);
+    $this->assertSame('Enabled', (string) $rows['qa_pages']['status']['data']['#markup']);
+    $this->assertSame('Disabled', (string) $rows['off']['status']['data']['#markup']);
+    $this->assertSame('content', $rows['node_title']['applies_to']);
+    $this->assertSame('The terms overview page', $rows['taxonomy_term_name']['applies_to']);
+    $this->assertArrayHasKey('duplicate', $rows['qa_pages']['operations']['data']['#links']);
+  }
 
-    $this->setFilter('taxonomy_term', ['views' => ['taxonomy_term']]);
-    $this->setFilter('node', ['patterns' => []]);
+  /**
+   * Tests that the settings page warns about filters with problems.
+   *
+   * @param array<int, array{0: string, 1: string}> $conditions
+   *   The conditions of the filter as [field, values] pairs.
+   * @param string $type
+   *   The expected message type.
+   * @param string $status
+   *   The expected status of the filter in the list.
+   */
+  #[DataProvider('dataProviderDrift')]
+  public function testDrift(array $conditions, string $type, string $status): void {
+    $this->saveFilter('drifted', 'node', array_map(static fn(array $condition): array => [$condition[0], '=', [$condition[1]]], $conditions), ['label' => 'Drifted']);
 
-    $rows = $this->container->get('form_builder')->getForm(SettingsForm::class)['filters']['list']['table']['#rows'] ?? [];
-    $this->assertSame('taxonomy_term and the terms overview', (string) $rows['taxonomy_term']['views']);
-    $this->assertSame('None', (string) $rows['node']['patterns']);
+    $form = $this->container->get('form_builder')->getForm(SettingsForm::class);
+
+    $this->assertSame([$type], array_keys($form['drift']['#message_list']));
+    $this->assertStringContainsString('Drifted</a>', (string) $form['drift']['#message_list'][$type][0]);
+    $this->assertSame($status, (string) $form['filters']['list']['table']['#rows']['drifted']['status']['data']['summary']['#markup']);
+  }
+
+  /**
+   * Data provider for testDrift().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderDrift(): array {
+    return [
+      'missing field' => [[['field_code', 'QA-1']], 'error', '1 problem'],
+      'missing bundle' => [[['type', 'event'], ['type', 'blog']], 'warning', '2 problems'],
+    ];
   }
 
   /**
@@ -112,163 +150,109 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   }
 
   /**
-   * Tests that the add page lists the entity types without a filter.
+   * Tests the add form before an entity type is chosen.
    */
-  public function testAddPage(): void {
-    $controller = $this->container->get('class_resolver')->getInstanceFromDefinition(TestmodeFilterController::class);
-    $items = $controller->addPage()['entity_types']['#items'];
+  public function testBuildAddForm(): void {
+    $form = $this->container->get('form_builder')->getForm($this->filterForm('add'));
 
-    $this->assertArrayHasKey('entity_test', $items);
-    $this->assertArrayHasKey('entity_test_mul', $items);
-    $this->assertArrayNotHasKey('node', $items, 'An entity type with a filter is left out.');
-    $this->assertArrayNotHasKey('user_role', $items, 'Config entity types are left out.');
-    $this->assertSame('/admin/config/development/testmode/filter/add/entity_test', $items['entity_test']->getUrl()->toString());
-
-    $this->assertSame('Add a filter for Test entity', (string) $controller->addTitle('entity_test'));
-
-    $this->expectException(NotFoundHttpException::class);
-    $controller->addTitle('user_role');
+    $this->assertSame('select', $form['entity_type']['#type']);
+    $this->assertSame('Content (node)', $form['entity_type']['#options']['node']);
+    $this->assertArrayNotHasKey('user_role', $form['entity_type']['#options'], 'Config entity types are left out.');
+    $this->assertFalse($form['id']['#disabled']);
+    $this->assertArrayHasKey('empty', $form['settings']);
+    $this->assertArrayNotHasKey('applies_to', $form['settings']);
   }
 
   /**
-   * Tests which entity types the add form accepts.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID in the route.
-   * @param bool $found
-   *   Whether the add form exists for the entity type.
+   * Tests the edit form of a filter.
    */
-  #[DataProvider('dataProviderAddFormEntity')]
-  public function testAddFormEntity(string $entity_type_id, bool $found): void {
-    $form_object = $this->filterForm('add');
-    $route_match = new RouteMatch('entity.testmode_filter.add_form', new Route('/add/{entity_type_id}'), [], ['entity_type_id' => $entity_type_id]);
+  public function testBuildEditForm(): void {
+    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page']], ['field_gone', 'LIKE', ['x']]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
 
-    if (!$found) {
-      $this->expectException(NotFoundHttpException::class);
-    }
+    $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'node_title'));
 
-    $filter = $form_object->getEntityFromRouteMatch($route_match, 'testmode_filter');
-
-    $this->assertInstanceOf(TestmodeFilterInterface::class, $filter);
-    $this->assertTrue($filter->isNew());
-    $this->assertSame($entity_type_id, $filter->id());
-  }
-
-  /**
-   * Data provider for testAddFormEntity().
-   *
-   * @return array<string, array<int, mixed>>
-   *   Test cases.
-   */
-  public static function dataProviderAddFormEntity(): array {
-    return [
-      'entity type without a filter' => ['entity_test', TRUE],
-      'entity type with a filter' => ['node', FALSE],
-      'config entity type' => ['user_role', FALSE],
-      'missing entity type' => ['missing', FALSE],
-    ];
-  }
-
-  /**
-   * Tests the pickers and free text of the filter form.
-   */
-  public function testBuildFilterForm(): void {
-    $this->setFilter('node', ['views' => ['content', 'media_*', 'future_view'], 'fields' => ['title', 'uu*']]);
-
-    $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'node'));
-
+    $this->assertSame('item', $form['entity_type']['#type']);
     $this->assertSame('Content (node)', (string) $form['entity_type']['#markup']);
+    $this->assertTrue($form['id']['#disabled'], 'The machine name of a saved filter is fixed.');
 
-    $view_options = $form['views']['#options'];
-    $this->assertIsArray($view_options);
-    $this->assertArrayNotHasKey('user_admin_people', $view_options, 'Views of other entity types are left out.');
-    $this->assertSame('Content (content)', $view_options['content'] ?? NULL);
-    $this->assertSame(['content'], $form['views']['#default_value']);
-    $this->assertSame('media_*' . PHP_EOL . 'future_view', $form['views_other']['#default_value']);
+    $applies_to = $form['settings']['applies_to'];
+    $this->assertSame('Content (content)', $applies_to['views']['#options']['content']);
+    $this->assertSame(['content'], $applies_to['views']['#default_value']);
+    $this->assertSame('media_*', $applies_to['views_other']['#default_value']);
+    $this->assertSame('frontpage', $applies_to['exclude']['#default_value']);
+    $this->assertFalse($applies_to['terms_overview']['#access'], 'Only taxonomy term filters show the terms overview option.');
+    $this->assertStringContainsString('content', (string) $applies_to['applies_now']['summary']['#markup']);
+    $this->assertStringContainsString('media_*', (string) $applies_to['applies_now']['unmatched']['#markup']);
 
-    $this->assertSame('[TEST%', $form['patterns']['#default_value']);
-    $this->assertTrue($form['patterns']['#required']);
-
-    $field_options = $form['fields']['#options'];
-    $this->assertIsArray($field_options);
-    $this->assertArrayNotHasKey('nid', $field_options, 'Fields the patterns cannot match are left out.');
-    $this->assertStringContainsString('label field', (string) ($field_options['title'] ?? ''));
-    $this->assertSame(['title'], $form['fields']['#default_value']);
-    $this->assertSame('uu*', $form['fields_other']['#default_value']);
-
-    $settings = $form['settings'];
-    $this->assertIsArray($settings);
-    $this->assertArrayNotHasKey('overview', $settings, 'Content has no options of its own.');
-
-    $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'taxonomy_term'));
-
-    $this->assertTrue($form['settings']['overview']['#default_value']);
-    $this->assertTrue($form['settings']['#tree']);
+    $conditions = $form['settings']['conditions_fieldset']['conditions'];
+    $this->assertSame('title', $conditions[0]['field']['#default_value']);
+    $this->assertArrayHasKey('uid.entity.mail', $conditions[0]['field']['#options']['Authored by → User']);
+    $this->assertSame('textarea', $conditions[0]['values']['#type']);
+    $this->assertSame('[TEST%', $conditions[0]['values']['#default_value']);
+    $this->assertArrayHasKey('and_1', $conditions);
+    $this->assertSame('checkboxes', $conditions[1]['values']['#type'], 'A bundle field with "is" gets checkboxes.');
+    $this->assertSame(['v:page'], $conditions[1]['values']['#default_value']);
+    $this->assertSame('field_gone (missing)', $conditions[2]['field']['#options']['field_gone'], 'A path that does not resolve stays selectable.');
   }
 
   /**
-   * Tests that the filter form merges the pickers with the free text.
+   * Tests saving a new filter.
    */
-  public function testSubmitFilterForm(): void {
-    $form_state = (new FormState())->setValues([
+  public function testSubmitAddForm(): void {
+    $form_state = $this->filterFormState('node', [
+      ['field' => 'type', 'operator' => '=', 'values' => []],
+      ['field' => 'title', 'operator' => 'LIKE', 'values' => []],
+    ]);
+    $form_state->setValues([
+      'label' => 'QA pages',
+      'id' => 'qa_pages',
+      'status' => 1,
+      'entity_type' => 'node',
       'views' => ['content' => 'content'],
-      'views_other' => "conten*\r\n\ncontent\nmissing_*",
-      'patterns' => " [TEST%\n[QA%",
-      'fields' => ['title' => 'title'],
-      'fields_other' => 'ti*',
+      'views_other' => "media_*\r\n\ncontent",
+      'exclude' => 'frontpage',
+      'conditions' => [
+        0 => ['field' => 'type', 'operator' => '=', 'values' => ['v:page' => 'v:page']],
+        1 => ['field' => 'title', 'operator' => 'LIKE', 'values' => "QA-%\n[QA%"],
+      ],
       'op' => 'Save',
     ]);
 
-    $this->container->get('form_builder')->submitForm($this->filterForm('edit', 'node'), $form_state);
+    $this->container->get('form_builder')->submitForm($this->filterForm('add'), $form_state);
 
     $this->assertSame([], $form_state->getErrors());
 
-    $filter = $this->testmode->getFilter('node');
+    $filter = TestmodeFilter::load('qa_pages');
     $this->assertNotNull($filter);
-    $this->assertSame(['content', 'conten*', 'missing_*'], $filter->getViews(), 'Checked views come first, without duplicates.');
-    $this->assertSame(['[TEST%', '[QA%'], $filter->getPatterns());
-    $this->assertSame(['title', 'ti*'], $filter->getFields());
+    $this->assertSame('QA pages', $filter->label());
+    $this->assertSame('node', $filter->getTargetEntityTypeId());
+    $this->assertSame(['content', 'media_*'], $filter->getInclude(), 'Checked views come first, without duplicates.');
+    $this->assertSame(['frontpage'], $filter->getExclude());
+    $this->assertSame([
+      ['field' => 'type', 'operator' => '=', 'values' => ['page']],
+      ['field' => 'title', 'operator' => 'LIKE', 'values' => ['QA-%', '[QA%']],
+    ], $filter->getConditions());
 
-    $messages = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertCount(1, $messages, 'Only a wildcard without a matching view gets a warning.');
-    $this->assertSame('The wildcard <em class="placeholder">missing_*</em> matches no view yet.', (string) $messages[0]);
-
-    // A programmatic submission unchecks a checkbox with NULL.
-    $form_state = (new FormState())->setValues(['views_other' => 'term_view', 'patterns' => '[TEST%', 'settings' => ['overview' => NULL], 'op' => 'Save']);
-    $this->container->get('form_builder')->submitForm($this->filterForm('edit', 'taxonomy_term'), $form_state);
-
-    $this->assertSame([], $form_state->getErrors());
-    $this->assertFalse($this->testmode->getFilter('taxonomy_term')?->getSetting('overview'));
-    $this->assertSame(['term_view'], $this->testmode->getFilter('taxonomy_term')?->getViews());
+    $this->assertSame('Saved the <em class="placeholder">QA pages</em> filter.', (string) $this->container->get('messenger')->messagesByType('status')[0]);
   }
 
   /**
-   * Tests the validation of the fields of the filter form.
+   * Tests the validation of the conditions.
    *
-   * @param string $entity_type_id
-   *   The entity type ID of the filter.
-   * @param array<string, int|string> $fields
-   *   The checked field options.
-   * @param string $fields_other
-   *   The free text of the fields.
+   * @param list<array{field: string, operator: string, values: mixed}> $conditions
+   *   The submitted conditions.
    * @param array<string, string> $expected
    *   The expected errors, keyed by element.
    */
   #[DataProvider('dataProviderValidateFilterForm')]
-  public function testValidateFilterForm(string $entity_type_id, array $fields, string $fields_other, array $expected): void {
-    $this->setFilter($entity_type_id, ['patterns' => ['[TEST%']]);
-    $before = $this->testmode->getFilter($entity_type_id)?->getFields();
+  public function testValidateFilterForm(array $conditions, array $expected): void {
+    $form_state = $this->filterFormState('node', array_map(static fn(array $condition): array => ['values' => []] + $condition, $conditions));
+    $form_state->setValues(['label' => 'Test', 'id' => 'test', 'entity_type' => 'node', 'conditions' => $conditions, 'op' => 'Save']);
 
-    $form_state = (new FormState())->setValues(['patterns' => '[TEST%', 'fields' => $fields, 'fields_other' => $fields_other, 'op' => 'Save']);
-    $this->container->get('form_builder')->submitForm($this->filterForm('edit', $entity_type_id), $form_state);
+    $this->container->get('form_builder')->submitForm($this->filterForm('add'), $form_state);
 
-    // The reason is the message of an exception, so it is plain text.
-    $errors = array_map(static fn($error): string => html_entity_decode((string) $error, ENT_QUOTES), $form_state->getErrors());
-    $this->assertSame($expected, $errors);
-
-    if ($expected !== []) {
-      $this->assertSame($before, $this->testmode->getFilter($entity_type_id)?->getFields(), 'Invalid fields are not saved.');
-    }
+    $this->assertSame($expected, array_map(strval(...), $form_state->getErrors()));
+    $this->assertNull(TestmodeFilter::load('test'));
   }
 
   /**
@@ -279,39 +263,126 @@ class SettingsFormTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderValidateFilterForm(): array {
     return [
-      'label field' => ['entity_test', [], '', []],
-      'checked field' => ['entity_test', ['uuid' => 'uuid'], '', []],
-      'wildcard' => ['entity_test', [], 'na*', []],
-      'missing field' => ['entity_test', [], 'missing', ['fields_other' => 'The entity type "entity_test" has no field "missing".']],
-      'wildcard without a match' => ['entity_test', [], 'zz*', ['fields_other' => 'The wildcard "zz*" matches no field of the entity type "entity_test" that the patterns can match.']],
-      'unmatchable field' => ['entity_test', [], 'created', ['fields_other' => 'The field "created" of the entity type "entity_test" does not hold text.']],
-      'no label field' => ['entity_test_no_label', [], '', ['fields_other' => 'The entity type "entity_test_no_label" has no label field, so it needs a field to match.']],
+      'no conditions' => [[], ['conditions' => 'Add at least 1 condition. A filter with no conditions matches no items.']],
+      'no field' => [[['field' => '', 'operator' => 'LIKE', 'values' => 'x']], ['conditions][0][field' => 'Choose a field.']],
+      'missing field' => [[['field' => 'field_gone', 'operator' => 'LIKE', 'values' => 'x']], ['conditions][0][field' => 'Content has no field "field_gone".']],
+      'no values' => [[['field' => 'title', 'operator' => 'LIKE', 'values' => " \n"]], ['conditions][0][values' => 'Enter at least 1 value.']],
     ];
+  }
+
+  /**
+   * Tests the AJAX handlers that change the conditions.
+   */
+  public function testConditionHandlers(): void {
+    $form_object = $this->filterForm('add');
+    $form = [];
+
+    $form_state = $this->filterFormState('node', [['field' => 'title', 'operator' => 'LIKE', 'values' => []]]);
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'title', 'operator' => 'LIKE', 'values' => "[A%\n[B%"]]]);
+    $form_state->setUserInput(['conditions' => ['stale'], 'label' => 'Kept']);
+
+    $form_object->addConditionSubmit($form, $form_state);
+    $this->assertSame([
+      ['field' => 'title', 'operator' => 'LIKE', 'values' => ['[A%', '[B%']],
+      ['field' => '', 'operator' => 'LIKE', 'values' => []],
+    ], $form_state->get('conditions'), 'The submitted values are kept and an empty condition is added.');
+    $this->assertTrue($form_state->isRebuilding());
+    $this->assertSame(['label' => 'Kept'], $form_state->getUserInput(), 'The input of the conditions is cleared, other input stays.');
+
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'title', 'operator' => 'LIKE', 'values' => '[A%'], 1 => ['field' => 'status', 'operator' => '=', 'values' => ['v:1' => 'v:1', 'v:0' => 0]]]]);
+    $form_state->setTriggeringElement(['#condition_delta' => 0]);
+    $form_object->removeConditionSubmit($form, $form_state);
+    $this->assertSame([['field' => 'status', 'operator' => '=', 'values' => ['1']]], $form_state->get('conditions'), 'The clicked condition is removed and checked values lose their prefix.');
+
+    $form_state->setValues(['entity_type' => 'taxonomy_term', 'conditions' => []]);
+    $form_object->refreshSubmit($form, $form_state);
+    $this->assertSame('taxonomy_term', $form_state->get('entity_type'));
+    $this->assertSame([['field' => 'name', 'operator' => 'LIKE', 'values' => []]], $form_state->get('conditions'), 'A new entity type starts with a condition on its label field.');
+  }
+
+  /**
+   * Tests the preview of the matching items.
+   */
+  public function testPreview(): void {
+    foreach (['[QA] One', 'Two', '[QA] Three'] as $title) {
+      Node::create(['type' => 'page', 'title' => $title])->save();
+    }
+
+    $form_object = $this->filterForm('add');
+    $form = [];
+
+    $form_state = $this->filterFormState('node', []);
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'title', 'operator' => 'LIKE', 'values' => '[QA%']]]);
+    $form_object->previewSubmit($form, $form_state);
+    $this->assertSame(['count' => 2, 'total' => 3, 'labels' => ['[QA] Three', '[QA] One']], $form_state->get('preview'));
+
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'field_gone', 'operator' => 'LIKE', 'values' => 'x']]]);
+    $form_object->previewSubmit($form, $form_state);
+    $this->assertSame(['error' => 'Condition 1: Content has no field "field_gone".'], $form_state->get('preview'));
+
+    $built = $this->container->get('form_builder')->buildForm($form_object, $form_state);
+    $this->assertStringContainsString('field_gone', (string) $built['settings']['preview']['result']['error']['#markup']);
+  }
+
+  /**
+   * Tests that the duplicate form starts from a copy of the filter.
+   */
+  public function testDuplicate(): void {
+    $original = TestmodeFilter::load('node_title');
+    $this->assertNotNull($original);
+
+    $form_object = $this->filterForm('duplicate');
+    $route_match = new RouteMatch('entity.testmode_filter.duplicate_form', new Route('/filter/{testmode_filter}/duplicate'), ['testmode_filter' => $original], ['testmode_filter' => 'node_title']);
+    $duplicate = $form_object->getEntityFromRouteMatch($route_match, 'testmode_filter');
+
+    $this->assertInstanceOf(TestmodeFilter::class, $duplicate);
+    $this->assertTrue($duplicate->isNew());
+    $this->assertNull($duplicate->id());
+    $this->assertSame('Test content (copy)', $duplicate->label());
+    $this->assertSame($original->getConditions(), $duplicate->getConditions());
+
   }
 
   /**
    * Gets the filter form object for an operation.
    *
    * @param string $operation
-   *   The operation: 'add' or 'edit'.
-   * @param string|null $entity_type_id
-   *   The entity type ID of the filter to edit, NULL for no entity.
+   *   The operation: 'add', 'edit' or 'duplicate'.
+   * @param string|null $id
+   *   The ID of the filter to edit, NULL for a new filter.
    *
    * @return \Drupal\testmode\Form\TestmodeFilterForm
    *   The form object.
    */
-  protected function filterForm(string $operation, ?string $entity_type_id = NULL): TestmodeFilterForm {
+  protected function filterForm(string $operation, ?string $id = NULL): TestmodeFilterForm {
     $form_object = $this->container->get('entity_type.manager')->getFormObject('testmode_filter', $operation);
 
     if (!$form_object instanceof TestmodeFilterForm) {
       throw new \UnexpectedValueException('The filter form is not a TestmodeFilterForm.');
     }
 
-    if ($entity_type_id !== NULL) {
-      $form_object->setEntity($this->testmode->getOrCreateFilter($entity_type_id));
-    }
+    $form_object->setEntity($id === NULL ? TestmodeFilter::create() : TestmodeFilter::load($id) ?? throw new \UnexpectedValueException('No filter ' . $id));
 
     return $form_object;
+  }
+
+  /**
+   * Creates a form state with the stored entity type and conditions.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param list<array<string, mixed>> $conditions
+   *   The stored conditions, which set the rows of the conditions table.
+   *
+   * @return \Drupal\Core\Form\FormState
+   *   The form state.
+   */
+  protected function filterFormState(string $entity_type_id, array $conditions): FormState {
+    $form_state = new FormState();
+    $form_state->set('entity_type', $entity_type_id);
+    $form_state->set('conditions', $conditions);
+
+    return $form_state;
   }
 
 }

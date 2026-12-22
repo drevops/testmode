@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+use Drupal\testmode\TestmodeFilterInterface;
+
 /**
  * Add the Search API item limit to the Testmode settings.
  */
@@ -28,44 +30,48 @@ function testmode_post_update_filters(): string {
   $entity_type_manager = \Drupal::entityTypeManager();
   $storage = $entity_type_manager->getStorage('testmode_filter');
 
-  // User patterns matched the mail address, so the user filter keeps it.
+  // Each 2.x type matched 1 fixed field, which becomes the 1 condition.
   $legacy = [
-    'node' => ['views_node', 'pattern_node', []],
-    'taxonomy_term' => ['views_term', 'pattern_term', []],
-    'user' => ['views_user', 'pattern_user', ['mail']],
+    'node_title' => ['node', 'Test content', 'views_node', 'pattern_node', 'title'],
+    'taxonomy_term_name' => ['taxonomy_term', 'Test terms', 'views_term', 'pattern_term', 'name'],
+    'user_mail' => ['user', 'Test users', 'views_user', 'pattern_user', 'mail'],
   ];
 
-  $overview = $config->get('list_term') ?? TRUE;
-  $created = [];
+  $terms_overview = (bool) ($config->get('list_term') ?? TRUE);
+  $moved = [];
 
-  foreach ($legacy as $entity_type_id => [$views_key, $patterns_key, $fields]) {
+  foreach ($legacy as $id => [$entity_type_id, $label, $views_key, $patterns_key, $field]) {
     $views = $config->get($views_key);
     $patterns = $config->get($patterns_key);
     $config->clear($views_key)->clear($patterns_key);
 
-    if ($views === NULL && $patterns === NULL) {
+    if (($views === NULL && $patterns === NULL) || !$entity_type_manager->hasDefinition($entity_type_id) || $storage->load($id) !== NULL) {
       continue;
     }
 
-    $views = is_array($views) ? array_values($views) : [];
-    $patterns = is_array($patterns) ? array_values($patterns) : [];
-    $settings = $entity_type_id === 'taxonomy_term' ? ['overview' => (bool) $overview] : [];
+    $filter = $storage->create(['id' => $id, 'label' => $label, 'entity_type' => $entity_type_id]);
 
-    if (!$entity_type_manager->hasDefinition($entity_type_id) || $storage->load($entity_type_id) !== NULL) {
+    if (!$filter instanceof TestmodeFilterInterface) {
       continue;
     }
 
-    if ($views === [] && $patterns === [] && !in_array(TRUE, $settings, TRUE)) {
-      continue;
-    }
+    $patterns = is_array($patterns) ? array_map(strval(...), $patterns) : [];
 
-    $storage->create(['id' => $entity_type_id, 'views' => $views, 'patterns' => $patterns, 'fields' => $fields, 'settings' => $settings])->save();
-    $created[] = $entity_type_id;
+    // 2.x left the views of a type without patterns unfiltered.
+    $filter
+      ->setInclude(is_array($views) ? array_map(strval(...), $views) : [])
+      ->setExclude([])
+      ->setTermsOverview($entity_type_id === 'taxonomy_term' && $terms_overview)
+      ->setConditions([['field' => $field, 'operator' => 'LIKE', 'values' => $patterns]])
+      ->setStatus($patterns !== [])
+      ->save();
+
+    $moved[] = $id;
   }
 
   $config->clear('list_term')->save();
 
-  return $created === []
+  return $moved === []
     ? 'Removed the 2.x settings of Testmode. No filter was created.'
-    : sprintf('Moved the 2.x settings of Testmode into the filters of: %s.', implode(', ', $created));
+    : sprintf('Moved the 2.x settings of Testmode into the filters: %s.', implode(', ', $moved));
 }

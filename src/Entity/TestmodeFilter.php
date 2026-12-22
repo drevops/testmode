@@ -14,7 +14,7 @@ use Drupal\testmode\TestmodeFilterInterface;
 use Drupal\testmode\TestmodeFilterListBuilder;
 
 /**
- * Filters the views of 1 content entity type in test mode.
+ * Keeps the items of 1 entity type that match all of its conditions.
  */
 #[ConfigEntityType(
   id: 'testmode_filter',
@@ -25,17 +25,22 @@ use Drupal\testmode\TestmodeFilterListBuilder;
   config_prefix: 'filter',
   entity_keys: [
     'id' => 'id',
+    'label' => 'label',
+    'status' => 'status',
   ],
   handlers: [
     'form' => [
       'add' => TestmodeFilterForm::class,
       'edit' => TestmodeFilterForm::class,
+      'duplicate' => TestmodeFilterForm::class,
       'delete' => TestmodeFilterDeleteForm::class,
     ],
     'list_builder' => TestmodeFilterListBuilder::class,
   ],
   links: [
+    'add-form' => '/admin/config/development/testmode/filter/add',
     'edit-form' => '/admin/config/development/testmode/filter/{testmode_filter}',
+    'duplicate-form' => '/admin/config/development/testmode/filter/{testmode_filter}/duplicate',
     'delete-form' => '/admin/config/development/testmode/filter/{testmode_filter}/delete',
   ],
   admin_permission: 'administer site configuration',
@@ -45,68 +50,129 @@ use Drupal\testmode\TestmodeFilterListBuilder;
   ],
   config_export: [
     'id',
-    'views',
-    'patterns',
-    'fields',
-    'settings',
+    'label',
+    'entity_type',
+    'applies_to',
+    'conditions',
   ],
 )]
 class TestmodeFilter extends ConfigEntityBase implements TestmodeFilterInterface {
 
   /**
+   * The machine name.
+   */
+  protected ?string $id = NULL;
+
+  /**
+   * The label.
+   */
+  protected ?string $label = NULL;
+
+  /**
    * The ID of the entity type that the filter applies to.
    */
-  protected string $id;
+  protected string $entity_type = '';
 
   /**
-   * The view machine names or wildcards.
+   * The listings that the filter applies to.
    *
-   * @var string[]
+   * @var array{include?: string[], exclude?: string[], terms_overview?: bool}
    */
-  protected array $views = [];
+  protected array $applies_to = [];
 
   /**
-   * The patterns in SQL LIKE format.
+   * The conditions.
    *
-   * @var string[]
+   * @var list<array{field: string, operator: string, values: list<string>}>
    */
-  protected array $patterns = [];
-
-  /**
-   * The field names or wildcards that the patterns match.
-   *
-   * @var string[]
-   */
-  protected array $fields = [];
-
-  /**
-   * The settings of the entity type of the filter.
-   *
-   * @var array<string, mixed>
-   */
-  protected array $settings = [];
+  protected array $conditions = [];
 
   /**
    * {@inheritdoc}
    */
-  public function label(): string {
-    $entity_type = $this->entityTypeManager()->getDefinition((string) $this->id(), FALSE);
-
-    return $entity_type === NULL ? (string) $this->id() : (string) $entity_type->getLabel();
+  public function getTargetEntityTypeId(): string {
+    return $this->entity_type;
   }
 
   /**
    * {@inheritdoc}
    */
-  public function getViews(): array {
-    return $this->views;
+  public function setTargetEntityTypeId(string $entity_type_id): static {
+    $this->entity_type = $entity_type_id;
+
+    return $this;
   }
 
   /**
    * {@inheritdoc}
    */
-  public function setViews(array|string $views): static {
-    $this->views = Testmode::multilineToArray($views);
+  public function getInclude(): array {
+    return $this->applies_to['include'] ?? [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setInclude(array|string $views): static {
+    $this->applies_to['include'] = Testmode::multilineToArray($views);
+
+    return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getExclude(): array {
+    return $this->applies_to['exclude'] ?? [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setExclude(array|string $views): static {
+    $this->applies_to['exclude'] = Testmode::multilineToArray($views);
+
+    return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function includesTermsOverview(): bool {
+    return (bool) ($this->applies_to['terms_overview'] ?? FALSE);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setTermsOverview(bool $value): static {
+    $this->applies_to['terms_overview'] = $value;
+
+    return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getConditions(): array {
+    return $this->conditions;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setConditions(array $conditions): static {
+    $this->conditions = [];
+
+    foreach ($conditions as $condition) {
+      $values = $condition['values'] ?? [];
+
+      $this->conditions[] = [
+        'field' => is_string($condition['field'] ?? NULL) ? trim($condition['field']) : '',
+        'operator' => is_string($condition['operator'] ?? NULL) ? $condition['operator'] : 'LIKE',
+        'values' => array_values(array_unique(Testmode::multilineToArray(is_array($values) ? array_map(strval(...), $values) : (string) $values))),
+      ];
+    }
 
     return $this;
   }
@@ -115,68 +181,9 @@ class TestmodeFilter extends ConfigEntityBase implements TestmodeFilterInterface
    * {@inheritdoc}
    */
   public function appliesToView(string $view_id): bool {
-    foreach ($this->views as $entry) {
-      if ($entry === $view_id || (str_contains($entry, '*') && Testmode::matchWildcard($entry, $view_id))) {
-        return TRUE;
-      }
-    }
+    $matches = static fn(string $entry): bool => Testmode::matchWildcard($entry, $view_id);
 
-    return FALSE;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getPatterns(): array {
-    return $this->patterns;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function setPatterns(array|string $patterns): static {
-    $this->patterns = Testmode::multilineToArray($patterns);
-
-    return $this;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getFields(): array {
-    return $this->fields;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function setFields(array|string $fields): static {
-    $this->fields = Testmode::multilineToArray($fields);
-
-    return $this;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getSettings(): array {
-    return $this->settings;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getSetting(string $key, mixed $default = NULL): mixed {
-    return $this->settings[$key] ?? $default;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function setSetting(string $key, mixed $value): static {
-    $this->settings[$key] = $value;
-
-    return $this;
+    return array_filter($this->getInclude(), $matches) !== [] && array_filter($this->getExclude(), $matches) === [];
   }
 
   /**
@@ -186,7 +193,7 @@ class TestmodeFilter extends ConfigEntityBase implements TestmodeFilterInterface
     parent::calculateDependencies();
 
     // Uninstalling the module of the entity type deletes the filter.
-    $entity_type = $this->entityTypeManager()->getDefinition((string) $this->id(), FALSE);
+    $entity_type = $this->entityTypeManager()->getDefinition($this->entity_type, FALSE);
     if ($entity_type !== NULL) {
       $this->addDependency('module', $entity_type->getProvider());
     }

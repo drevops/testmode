@@ -1,5 +1,5 @@
-entity.testmode_filter.add_page:
+entity.testmode_filter.add_form:
   title: 'Add filter'
-  route_name: entity.testmode_filter.add_page
+  route_name: entity.testmode_filter.add_form
   appears_on:
     - testmode.admin_settings

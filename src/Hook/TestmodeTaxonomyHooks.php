@@ -8,19 +8,21 @@ use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\testmode\PatternFilter;
+use Drupal\testmode\FilterListings;
+use Drupal\testmode\FilterQuery;
 use Drupal\testmode\Testmode;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Filters the core taxonomy term overview by the term patterns in test mode.
+ * Filters the core taxonomy term overview page in test mode.
  */
 class TestmodeTaxonomyHooks {
 
   public function __construct(
     protected Testmode $testmode,
-    protected PatternFilter $patternFilter,
+    protected FilterListings $listings,
+    protected FilterQuery $filterQuery,
     protected RouteMatchInterface $routeMatch,
     #[Autowire(service: 'logger.channel.testmode')]
     protected LoggerInterface $logger,
@@ -37,18 +39,14 @@ class TestmodeTaxonomyHooks {
     }
 
     // The term overview is not a view, so only its route identifies it.
-    if ($this->routeMatch->getRouteName() !== 'entity.taxonomy_vocabulary.overview_form') {
-      return;
-    }
-
-    if (!$this->testmode->isTestMode() || !$this->testmode->getFilter('taxonomy_term')?->getSetting('overview', FALSE)) {
+    if ($this->routeMatch->getRouteName() !== 'entity.taxonomy_vocabulary.overview_form' || !$this->testmode->isTestMode()) {
       return;
     }
 
     // The term tree query selects 1 row per term from the term data table, in
     // the default language, so the condition goes on that table directly.
     try {
-      $this->patternFilter->addCondition($query, 'taxonomy_term');
+      $this->filterQuery->alter($query, 'taxonomy_term', $this->listings->filtersForTermsOverview());
     }
     catch (\InvalidArgumentException $exception) {
       $this->logger->warning('The terms overview is not filtered: @reason', ['@reason' => $exception->getMessage()]);

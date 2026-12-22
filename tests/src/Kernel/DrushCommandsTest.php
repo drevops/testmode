@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Drupal\Tests\testmode\Kernel;
 
 use Consolidation\OutputFormatters\FormatterManager;
+use Drupal\testmode\Drush\Commands\TestmodeCheckCommand;
 use Drupal\testmode\Drush\Commands\TestmodeDisableCommand;
 use Drupal\testmode\Drush\Commands\TestmodeEnableCommand;
 use Drupal\testmode\Drush\Commands\TestmodeStatusCommand;
+use Drupal\testmode\FilterChecker;
 use Drush\Event\ConsoleDefinitionsEvent;
 use Drush\Listeners\FormatterListener;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -76,71 +78,41 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
 
   /**
    * Tests that the status command reports the settings and filters as JSON.
-   *
-   * @param bool $mode
-   *   Whether test mode is enabled.
-   * @param int $limit
-   *   The Search API item limit.
-   * @param array<string, array<string, mixed>> $filters
-   *   Values of filters to save before the command runs, keyed by ID.
-   * @param array<string, mixed> $expected
-   *   The decoded JSON output.
    */
-  #[DataProvider('dataProviderStatusCommandJson')]
-  public function testStatusCommandJson(bool $mode, int $limit, array $filters, array $expected): void {
-    $this->testmode->toggleTestMode($mode);
-    $this->testmode->setSearchApiMaxItems($limit);
-
-    foreach ($filters as $entity_type_id => $values) {
-      $this->setFilter($entity_type_id, $values);
-    }
-
-    $tester = $this->runStatusCommand(['--format' => 'json']);
-
-    $this->assertSame($expected, json_decode($tester->getDisplay(), TRUE, 512, JSON_THROW_ON_ERROR));
-  }
-
-  /**
-   * Data provider for testStatusCommandJson().
-   *
-   * @return array<string, array{bool, int, array<string, array<string, mixed>>, array<string, mixed>}>
-   *   Test cases.
-   */
-  public static function dataProviderStatusCommandJson(): array {
-    $node = ['views' => ['content'], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => []];
-    $term = ['views' => [], 'patterns' => ['[TEST%'], 'fields' => [], 'settings' => ['overview' => TRUE]];
-    $user = ['views' => ['user_admin_people'], 'patterns' => ['%example%'], 'fields' => ['mail'], 'settings' => []];
-
-    return [
-      'defaults, disabled' => [
-        FALSE,
-        100,
-        [],
-        [
-          'mode' => 'disabled',
-          'search_api_max_items' => 100,
-          'filters' => ['node' => $node, 'taxonomy_term' => $term, 'user' => $user],
+  public function testStatusCommandJson(): void {
+    $this->assertSame([
+      'mode' => 'disabled',
+      'search_api_max_items' => 100,
+      'filters' => [
+        'node_title' => [
+          'label' => 'Test content',
+          'entity_type' => 'node',
+          'status' => 'enabled',
+          'include' => ['content'],
+          'exclude' => [],
+          'terms_overview' => FALSE,
+          'conditions' => [['field' => 'title', 'operator' => 'LIKE', 'values' => ['[TEST%']]],
+        ],
+        'taxonomy_term_name' => [
+          'label' => 'Test terms',
+          'entity_type' => 'taxonomy_term',
+          'status' => 'enabled',
+          'include' => [],
+          'exclude' => [],
+          'terms_overview' => TRUE,
+          'conditions' => [['field' => 'name', 'operator' => 'LIKE', 'values' => ['[TEST%']]],
+        ],
+        'user_mail' => [
+          'label' => 'Test users',
+          'entity_type' => 'user',
+          'status' => 'enabled',
+          'include' => ['user_admin_people'],
+          'exclude' => [],
+          'terms_overview' => FALSE,
+          'conditions' => [['field' => 'mail', 'operator' => 'LIKE', 'values' => ['%example%']]],
         ],
       ],
-      'custom, enabled' => [
-        TRUE,
-        20,
-        [
-          'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%']],
-          'media' => ['views' => ['media_*'], 'fields' => ['name']],
-        ],
-        [
-          'mode' => 'enabled',
-          'search_api_max_items' => 20,
-          'filters' => [
-            'media' => ['views' => ['media_*'], 'patterns' => [], 'fields' => ['name'], 'settings' => []],
-            'node' => ['views' => ['content', 'frontpage'], 'patterns' => ['[TEST%', '[OTHERTEST%'], 'fields' => [], 'settings' => []],
-            'taxonomy_term' => $term,
-            'user' => $user,
-          ],
-        ],
-      ],
-    ];
+    ], json_decode($this->runStatusCommand(['--format' => 'json'])->getDisplay(), TRUE, 512, JSON_THROW_ON_ERROR));
   }
 
   /**
@@ -148,20 +120,43 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
    */
   public function testStatusCommandTable(): void {
     $this->testmode->enableTestMode();
-    $this->setFilter('taxonomy_term', ['settings' => ['overview' => FALSE]]);
-    $this->setFilter('node', ['views' => ['content', 'frontpage']]);
+    $this->testmode->setSearchApiMaxItems(20);
+    $this->saveFilter('qa_pages', 'node', [['type', '=', ['page']], ['title', 'LIKE', ['QA-%', '[QA%']]], ['include' => ['*'], 'exclude' => ['frontpage'], 'status' => FALSE]);
 
     $output = $this->runStatusCommand([])->getDisplay();
 
     $this->assertMatchesRegularExpression('/^\s*Test mode\s+enabled\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Search API items\s+100\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*Filters\s+node: views: content, frontpage; patterns: \[TEST%; fields: label\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*taxonomy_term: views: ; patterns: \[TEST%; fields: label\s*$/m', $output);
-    $this->assertMatchesRegularExpression('/^\s*user: views: user_admin_people; patterns: %example%; fields: mail\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*Search API items\s+20\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*Filters\s+node_title \(node, enabled\): views: content; conditions: title LIKE \[TEST%\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*qa_pages \(node, disabled\): views: \* except frontpage; conditions: type = page AND title LIKE QA-%\|\[QA%\s*$/m', $output);
+    $this->assertMatchesRegularExpression('/^\s*taxonomy_term_name \(taxonomy_term, enabled\): views: terms overview; conditions: name LIKE \[TEST%\s*$/m', $output);
+  }
 
-    $this->setFilter('taxonomy_term', ['settings' => ['overview' => TRUE]]);
+  /**
+   * Tests that the check command lists problems and fails when there are any.
+   */
+  public function testCheckCommand(): void {
+    $this->installEntitySchema('user');
+    $this->installEntitySchema('node');
+    $this->installEntitySchema('taxonomy_term');
 
-    $this->assertMatchesRegularExpression('/^\s*taxonomy_term: views: ; patterns: \[TEST%; fields: label; overview\s*$/m', $this->runStatusCommand([])->getDisplay(), 'Enabled settings are listed at the end.');
+    foreach ($this->testmode->getFilters() as $filter) {
+      $filter->delete();
+    }
+
+    $tester = $this->runCheckCommand();
+    $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+    $this->assertStringContainsString('0 enabled filters, no problems.', $tester->getDisplay());
+
+    $this->saveFilter('broken', 'node', [['field_code', 'LIKE', ['QA-%']]]);
+    $this->saveFilter('disabled', 'node', [], ['status' => FALSE]);
+
+    $tester = $this->runCheckCommand();
+    $output = preg_replace('/\s+/', ' ', $tester->getDisplay());
+    $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+    $this->assertStringContainsString('broken (broken): Condition 1: Content has no field "field_code".', (string) $output);
+    $this->assertStringContainsString('1 of 1 enabled filters have problems. 1 of them matches no items until you fix it.', (string) $output);
+    $this->assertStringNotContainsString('disabled', (string) $output, 'Disabled filters are skipped.');
   }
 
   /**
@@ -216,6 +211,19 @@ class DrushCommandsTest extends TestmodeKernelTestBase {
 
     $tester = new CommandTester($command);
     $this->assertSame(Command::SUCCESS, $tester->execute($input));
+
+    return $tester;
+  }
+
+  /**
+   * Runs the check command.
+   *
+   * @return \Symfony\Component\Console\Tester\CommandTester
+   *   The tester that ran the command.
+   */
+  protected function runCheckCommand(): CommandTester {
+    $tester = new CommandTester(new TestmodeCheckCommand($this->service(FilterChecker::class), $this->testmode));
+    $tester->execute([]);
 
     return $tester;
   }

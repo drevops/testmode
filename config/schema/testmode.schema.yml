@@ -5,7 +5,7 @@ testmode.settings:
   label: 'Testmode settings'
   mapping:
     search_api_max_items:
-      label: 'Maximum number of items that the patterns can match in a Search API view'
+      label: 'Maximum number of matching items per entity type in a Search API view'
       type: integer
       constraints:
         Range:
@@ -17,34 +17,52 @@ testmode.filter.*:
   mapping:
     id:
       type: machine_name
+      label: 'ID'
+    label:
+      type: label
+      label: 'Label'
+    entity_type:
+      type: string
       label: 'ID of the entity type that the filter applies to'
-    views:
-      label: 'Views, or wildcards with *'
+    applies_to:
+      type: mapping
+      label: 'Listings that the filter applies to'
+      mapping:
+        include:
+          type: sequence
+          label: 'Views, or wildcards with *'
+          sequence:
+            type: string
+        exclude:
+          type: sequence
+          label: 'Views to leave out, or wildcards with *'
+          sequence:
+            type: string
+        terms_overview:
+          type: boolean
+          label: 'Filter the core terms overview page'
+    conditions:
       type: sequence
+      label: 'Conditions, all of which an item matches'
       sequence:
-        type: string
-    patterns:
-      label: 'Patterns in SQL LIKE format'
-      type: sequence
-      sequence:
-        type: string
-    fields:
-      label: 'Fields that the patterns match, or wildcards with *; empty for the label field'
-      type: sequence
-      sequence:
-        type: string
-    settings:
-      type: testmode.filter_settings.[%parent.id]
-
-testmode.filter_settings.*:
-  type: mapping
-  label: 'Settings of the entity type of a filter'
-  mapping: {  }
-
-testmode.filter_settings.taxonomy_term:
-  type: mapping
-  label: 'Settings of the taxonomy term filter'
-  mapping:
-    overview:
-      type: boolean
-      label: 'Filter the terms overview page'
+        type: mapping
+        label: 'Condition'
+        mapping:
+          field:
+            type: string
+            label: 'Field path, such as title, body.summary or uid.entity.mail'
+          operator:
+            type: string
+            label: 'Operator'
+            constraints:
+              Choice:
+                choices:
+                  - 'LIKE'
+                  - 'NOT LIKE'
+                  - '='
+                  - '!='
+          values:
+            type: sequence
+            label: 'Values, any of which matches; LIKE patterns for the LIKE operators'
+            sequence:
+              type: string

@@ -39,19 +39,19 @@ class ModeTest extends TestmodeFunctionalTestBase {
 
     $this->drupalGet('/admin/config/development/testmode');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled by default');
-    $this->assertSession()->pageTextNotContains('Test mode is enabled');
+    $this->assertSession()->pageTextNotContains('Test mode is enabled. Most likely');
 
     $this->testmode->enableTestMode();
 
     $this->assertTrue($this->testmode->isTestMode());
     $this->drupalGet('/admin/config/development/testmode');
-    $this->assertSession()->pageTextContains('Test mode is enabled');
+    $this->assertSession()->pageTextContains('Test mode is enabled. Most likely');
 
     $this->testmode->disableTestMode();
 
     $this->drupalGet('/admin/config/development/testmode');
     $this->assertFalse($this->testmode->isTestMode(), 'Test mode is disabled');
-    $this->assertSession()->pageTextNotContains('Test mode is enabled');
+    $this->assertSession()->pageTextNotContains('Test mode is enabled. Most likely');
   }
 
 }

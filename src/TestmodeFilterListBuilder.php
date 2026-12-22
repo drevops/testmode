@@ -4,13 +4,40 @@ declare(strict_types=1);
 
 namespace Drupal\testmode;
 
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\Entity\ConfigEntityListBuilder;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityStorageInterface;
+use Drupal\Core\Entity\EntityTypeInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
- * Lists the Testmode filters.
+ * Lists the Testmode filters with their listings, conditions and problems.
+ *
+ * @phpstan-consistent-constructor
  */
 class TestmodeFilterListBuilder extends ConfigEntityListBuilder {
+
+  public function __construct(
+    EntityTypeInterface $entity_type,
+    EntityStorageInterface $storage,
+    protected FieldPathResolver $resolver,
+    protected FilterChecker $checker,
+  ) {
+    parent::__construct($entity_type, $storage);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function createInstance(ContainerInterface $container, EntityTypeInterface $entity_type): static {
+    return new static(
+      $entity_type,
+      $container->get('entity_type.manager')->getStorage($entity_type->id()),
+      $container->get(FieldPathResolver::class),
+      $container->get(FilterChecker::class),
+    );
+  }
 
   /**
    * {@inheritdoc}
@@ -20,10 +47,11 @@ class TestmodeFilterListBuilder extends ConfigEntityListBuilder {
    */
   public function buildHeader(): array {
     return [
+      'label' => $this->t('Filter'),
       'entity_type' => $this->t('Entity type'),
-      'views' => $this->t('Views'),
-      'patterns' => $this->t('Patterns'),
-      'fields' => $this->t('Fields'),
+      'applies_to' => $this->t('Applies to'),
+      'conditions' => $this->t('Conditions'),
+      'status' => $this->t('Status'),
     ] + parent::buildHeader();
   }
 
@@ -38,17 +66,41 @@ class TestmodeFilterListBuilder extends ConfigEntityListBuilder {
       return parent::buildRow($entity);
     }
 
-    $views = implode(', ', $entity->getViews());
-    if ($entity->getSetting('overview', FALSE)) {
-      $views = $views === '' ? (string) $this->t('Terms overview') : (string) $this->t('@views and the terms overview', ['@views' => $views]);
-    }
+    $entity_type_id = $entity->getTargetEntityTypeId();
 
     return [
-      'entity_type' => $this->t('@label (@id)', ['@label' => $entity->label(), '@id' => $entity->id()]),
-      'views' => $views === '' ? $this->t('None') : $views,
-      'patterns' => $entity->getPatterns() === [] ? $this->t('None') : implode(', ', $entity->getPatterns()),
-      'fields' => $entity->getFields() === [] ? $this->t('Label') : implode(', ', $entity->getFields()),
+      'label' => ['data' => ['#markup' => $this->t('<strong>@label</strong><br><small>@id</small>', ['@label' => $entity->label(), '@id' => $entity->id()])]],
+      'entity_type' => $this->resolver->entityTypeLabel($entity_type_id),
+      'applies_to' => $this->appliesTo($entity),
+      'conditions' => [
+        'data' => [
+          '#theme' => 'item_list',
+          '#items' => array_map(fn(array $condition): string => $this->conditionText($entity_type_id, $condition), $entity->getConditions()),
+          '#empty' => $this->t('None'),
+        ],
+      ],
+      'status' => ['data' => $this->status($entity)],
     ] + parent::buildRow($entity);
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * @return array<string, array<string, mixed>>
+   *   The operations.
+   */
+  protected function getDefaultOperations(EntityInterface $entity, ?CacheableMetadata $cacheability = NULL): array {
+    $operations = parent::getDefaultOperations($entity, $cacheability);
+
+    if ($entity->access('update') && $entity->hasLinkTemplate('duplicate-form')) {
+      $operations['duplicate'] = [
+        'title' => $this->t('Duplicate'),
+        'weight' => 20,
+        'url' => $this->ensureDestination($entity->toUrl('duplicate-form')),
+      ];
+    }
+
+    return $operations;
   }
 
   /**
@@ -59,9 +111,101 @@ class TestmodeFilterListBuilder extends ConfigEntityListBuilder {
    */
   public function render(): array {
     $build = parent::render();
-    $build['table']['#empty'] = $this->t('No filters yet. Add a filter to filter the views of an entity type in test mode.');
+    $build['table']['#empty'] = $this->t('There are no filters. Add a filter to keep only test content in your listings while test mode is enabled.');
 
     return $build;
+  }
+
+  /**
+   * Describes the listings that a filter applies to.
+   *
+   * @param \Drupal\testmode\TestmodeFilterInterface $filter
+   *   The filter.
+   *
+   * @return string
+   *   The include and exclude entries and the terms overview page.
+   */
+  protected function appliesTo(TestmodeFilterInterface $filter): string {
+    $include = $filter->getInclude();
+    $parts = [];
+
+    if ($include === ['*']) {
+      $parts[] = (string) $this->t('All @label views', ['@label' => $this->resolver->entityTypeLabel($filter->getTargetEntityTypeId())]);
+    }
+    elseif ($include !== []) {
+      $parts[] = implode(', ', $include);
+    }
+
+    if ($filter->getExclude() !== []) {
+      $parts[] = (string) $this->t('except @views', ['@views' => implode(', ', $filter->getExclude())]);
+    }
+
+    if ($filter->includesTermsOverview()) {
+      $parts[] = $parts === [] ? (string) $this->t('The terms overview page') : (string) $this->t('and the terms overview page');
+    }
+
+    return $parts === [] ? (string) $this->t('No listing') : implode(' ', $parts);
+  }
+
+  /**
+   * Describes a condition.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param array{field: string, operator: string, values: list<string>} $condition
+   *   The condition.
+   *
+   * @return string
+   *   The field label, the operator and the values, as 'Title matches [TEST%'.
+   */
+  protected function conditionText(string $entity_type_id, array $condition): string {
+    $operators = [
+      'LIKE' => $this->t('matches'),
+      'NOT LIKE' => $this->t("doesn't match"),
+      '=' => $this->t('is'),
+      '!=' => $this->t('is not'),
+    ];
+
+    $choices = str_contains($condition['operator'], 'LIKE') ? NULL : $this->resolver->choices($entity_type_id, $condition['field']);
+    $values = array_map(static fn(string $value): string => $choices[$value] ?? $value, $condition['values']);
+
+    return sprintf('%s %s %s', $this->resolver->label($entity_type_id, $condition['field']), $operators[$condition['operator']] ?? $condition['operator'], implode(' or ', $values));
+  }
+
+  /**
+   * Builds the status cell of a filter.
+   *
+   * @param \Drupal\testmode\TestmodeFilterInterface $filter
+   *   The filter.
+   *
+   * @return array<string, mixed>
+   *   'Enabled' or 'Disabled', or the problems of an enabled filter.
+   */
+  protected function status(TestmodeFilterInterface $filter): array {
+    if (!$filter->status()) {
+      return ['#markup' => $this->t('Disabled')];
+    }
+
+    $problems = $this->checker->problems($filter);
+
+    if ($problems === []) {
+      return ['#markup' => $this->t('Enabled')];
+    }
+
+    $has_error = in_array(FilterChecker::ERROR, array_column($problems, 'severity'), TRUE);
+
+    return [
+      'summary' => [
+        '#markup' => $this->formatPlural(count($problems), '1 problem', '@count problems'),
+      ],
+      'problems' => [
+        '#theme' => 'item_list',
+        '#items' => array_column($problems, 'message'),
+      ],
+      'note' => [
+        '#markup' => $has_error ? '<p>' . $this->t('Matches no items until you fix it.') . '</p>' : '',
+      ],
+    ];
   }
 
 }

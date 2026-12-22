@@ -13,8 +13,7 @@ use Drupal\Core\State\StateInterface;
 /**
  * Stores the test mode flag and the global settings, and loads the filters.
  *
- * Each filter is a 'testmode_filter' config entity, whose ID is the ID of the
- * entity type that it filters.
+ * Each filter is a 'testmode_filter' config entity.
  *
  * @package Drupal\testmode
  */
@@ -130,7 +129,7 @@ class Testmode {
    * Gets the filters.
    *
    * @return array<string, \Drupal\testmode\TestmodeFilterInterface>
-   *   The filters, keyed by entity type ID, in the order of their IDs.
+   *   The filters, keyed by ID, in the order of their IDs.
    *
    * @phpstan-impure
    */
@@ -142,39 +141,20 @@ class Testmode {
   }
 
   /**
-   * Gets the filter of an entity type.
+   * Gets a filter.
    *
-   * @param string $entity_type_id
-   *   The entity type ID.
+   * @param string $id
+   *   The filter ID.
    *
    * @return \Drupal\testmode\TestmodeFilterInterface|null
-   *   The filter, or NULL when the entity type has none.
+   *   The filter, or NULL when it does not exist.
    *
    * @phpstan-impure
    */
-  public function getFilter(string $entity_type_id): ?TestmodeFilterInterface {
-    $filter = $this->entityTypeManager->getStorage('testmode_filter')->load($entity_type_id);
+  public function getFilter(string $id): ?TestmodeFilterInterface {
+    $filter = $this->entityTypeManager->getStorage('testmode_filter')->load($id);
 
     return $filter instanceof TestmodeFilterInterface ? $filter : NULL;
-  }
-
-  /**
-   * Gets the filter of an entity type, or a new unsaved one.
-   *
-   * @param string $entity_type_id
-   *   The entity type ID.
-   *
-   * @return \Drupal\testmode\TestmodeFilterInterface
-   *   The filter.
-   */
-  public function getOrCreateFilter(string $entity_type_id): TestmodeFilterInterface {
-    $filter = $this->getFilter($entity_type_id) ?? $this->entityTypeManager->getStorage('testmode_filter')->create(['id' => $entity_type_id]);
-
-    if (!$filter instanceof TestmodeFilterInterface) {
-      throw new \UnexpectedValueException('The Testmode filter storage created an entity of another class.');
-    }
-
-    return $filter;
   }
 
   /**

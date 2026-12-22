@@ -1,0 +1,18 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - taxonomy
+id: taxonomy_term_name
+label: 'Test terms'
+entity_type: taxonomy_term
+applies_to:
+  include: {  }
+  exclude: {  }
+  terms_overview: true
+conditions:
+  -
+    field: name
+    operator: LIKE
+    values:
+      - '[TEST%'

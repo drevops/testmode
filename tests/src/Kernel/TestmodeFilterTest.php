@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\testmode\Kernel;
 
-use Drupal\Core\Config\Schema\SchemaIncompleteException;
 use Drupal\testmode\Entity\TestmodeFilter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -24,40 +23,56 @@ class TestmodeFilterTest extends TestmodeKernelTestBase {
    *
    * @var string[]
    */
-  protected static $modules = ['system', 'user', 'field', 'filter', 'text', 'node', 'taxonomy', 'testmode'];
+  protected static $modules = ['system', 'user', 'taxonomy', 'text', 'filter', 'testmode'];
 
   /**
-   * Tests that the setters store trimmed, non-empty lines.
+   * Tests the getters and setters.
    */
   public function testSetters(): void {
-    $filter = TestmodeFilter::create(['id' => 'media']);
+    $filter = TestmodeFilter::create(['id' => 'test', 'label' => 'Test']);
 
-    $filter->setViews("media\r\n\n  media_library  ")
-      ->setPatterns(['[TEST%', ' ', '0'])
-      ->setFields("name\nfield_*")
-      ->setSetting('custom', TRUE);
+    $this->assertSame('', $filter->getTargetEntityTypeId());
+    $this->assertSame([], $filter->getInclude());
+    $this->assertSame([], $filter->getExclude());
+    $this->assertFalse($filter->includesTermsOverview());
+    $this->assertSame([], $filter->getConditions());
 
-    $this->assertSame(['media', 'media_library'], $filter->getViews());
-    $this->assertSame(['[TEST%', '0'], $filter->getPatterns());
-    $this->assertSame(['name', 'field_*'], $filter->getFields());
-    $this->assertSame(['custom' => TRUE], $filter->getSettings());
-    $this->assertTrue($filter->getSetting('custom'));
-    $this->assertSame('fallback', $filter->getSetting('missing', 'fallback'));
+    $filter
+      ->setTargetEntityTypeId('taxonomy_term')
+      ->setInclude("content\r\n\n media_* ")
+      ->setExclude(['', 'media_library'])
+      ->setTermsOverview(TRUE)
+      ->setConditions([
+        ['field' => ' name ', 'operator' => '=', 'values' => "a\n\nb\na"],
+        ['values' => [1, '', 2]],
+      ]);
+
+    $this->assertSame('taxonomy_term', $filter->getTargetEntityTypeId());
+    $this->assertSame(['content', 'media_*'], $filter->getInclude(), 'Lines are trimmed and empty lines dropped.');
+    $this->assertSame(['media_library'], $filter->getExclude());
+    $this->assertTrue($filter->includesTermsOverview());
+    $this->assertSame([
+      ['field' => 'name', 'operator' => '=', 'values' => ['a', 'b']],
+      ['field' => '', 'operator' => 'LIKE', 'values' => ['1', '2']],
+    ], $filter->getConditions(), 'Values are strings without duplicates, and a missing operator is LIKE.');
   }
 
   /**
-   * Tests which views a filter applies to.
+   * Tests whether a filter applies to a view.
    *
-   * @param string[] $views
-   *   The views of the filter.
+   * @param string[] $include
+   *   The include entries.
+   * @param string[] $exclude
+   *   The exclude entries.
    * @param string $view_id
    *   The view to check.
    * @param bool $expected
-   *   Whether the filter applies to the view.
+   *   Whether the filter applies.
    */
   #[DataProvider('dataProviderAppliesToView')]
-  public function testAppliesToView(array $views, string $view_id, bool $expected): void {
-    $filter = TestmodeFilter::create(['id' => 'node', 'views' => $views]);
+  public function testAppliesToView(array $include, array $exclude, string $view_id, bool $expected): void {
+    $filter = TestmodeFilter::create(['id' => 'test', 'label' => 'Test']);
+    $filter->setInclude($include)->setExclude($exclude);
 
     $this->assertSame($expected, $filter->appliesToView($view_id));
   }
@@ -70,80 +85,64 @@ class TestmodeFilterTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderAppliesToView(): array {
     return [
-      'exact' => [['content'], 'content', TRUE],
-      'other view' => [['content'], 'frontpage', FALSE],
-      'prefix is not a match' => [['content'], 'content_moderation', FALSE],
-      'wildcard suffix' => [['content_*'], 'content_moderation', TRUE],
-      'wildcard prefix' => [['*_people'], 'user_admin_people', TRUE],
-      'wildcard in the middle' => [['user_*_people'], 'user_admin_people', TRUE],
-      'wildcard needs the rest to match' => [['media_*'], 'content', FALSE],
-      'wildcard matches an empty string' => [['content*'], 'content', TRUE],
-      'only wildcard' => [['*'], 'anything', TRUE],
-      'regex characters are literal' => [['media.library'], 'media_library', FALSE],
-      'no views' => [[], 'content', FALSE],
+      'exact name' => [['content'], [], 'content', TRUE],
+      'other name' => [['content'], [], 'frontpage', FALSE],
+      'prefix is not a match' => [['content'], [], 'content_recent', FALSE],
+      'every view' => [['*'], [], 'frontpage', TRUE],
+      'wildcard' => [['media_*'], [], 'media_library', TRUE],
+      'wildcard without a match' => [['media_*'], [], 'content', FALSE],
+      'excluded by name' => [['*'], ['frontpage'], 'frontpage', FALSE],
+      'excluded by wildcard' => [['*'], ['media_*'], 'media_library', FALSE],
+      'exclude wins over include' => [['content'], ['content'], 'content', FALSE],
+      'exclude of another view' => [['*'], ['frontpage'], 'content', TRUE],
+      'no include' => [[], [], 'content', FALSE],
     ];
-  }
-
-  /**
-   * Tests the label of a filter.
-   */
-  public function testLabel(): void {
-    $this->assertSame('Content', TestmodeFilter::create(['id' => 'node'])->label());
-    $this->assertSame('missing', TestmodeFilter::create(['id' => 'missing'])->label(), 'A filter of a missing entity type has its ID as label.');
   }
 
   /**
    * Tests that a filter depends on the module of its entity type.
    */
   public function testDependencies(): void {
-    $this->setFilter('missing', ['patterns' => ['[TEST%']]);
-
-    $this->assertSame(['module' => ['node']], $this->testmode->getFilter('node')?->getDependencies());
-    $this->assertSame(['module' => ['taxonomy']], $this->testmode->getFilter('taxonomy_term')?->getDependencies());
-    $this->assertSame([], $this->testmode->getFilter('missing')?->getDependencies(), 'A filter of a missing entity type has no dependency.');
-
     $this->installEntitySchema('user');
     $this->installEntitySchema('taxonomy_term');
     $this->installSchema('user', ['users_data']);
+
+    $filter = $this->saveFilter('terms', 'taxonomy_term', [['name', 'LIKE', ['[TEST%']]]);
+    $this->assertSame(['module' => ['taxonomy']], $filter->getDependencies());
+
     $this->container->get('module_installer')->uninstall(['taxonomy']);
 
-    $this->assertNull(\Drupal::entityTypeManager()->getStorage('testmode_filter')->load('taxonomy_term'), 'Uninstalling the module of the entity type deletes its filter.');
-    $this->assertNotNull(\Drupal::entityTypeManager()->getStorage('testmode_filter')->load('node'));
+    $this->assertNull(TestmodeFilter::load('terms'), 'Uninstalling the module of the entity type deletes the filter.');
   }
 
   /**
-   * Tests the schema of the settings of each entity type.
+   * Tests the config schema of a filter.
    *
-   * @param string $entity_type_id
-   *   The entity type ID of the filter.
-   * @param array<string, mixed> $settings
-   *   The settings to save.
+   * @param array<int, array<string, mixed>> $conditions
+   *   The conditions to store.
    * @param bool $valid
-   *   Whether the schema accepts the settings.
+   *   Whether the filter matches its schema.
    */
-  #[DataProvider('dataProviderSettingsSchema')]
-  public function testSettingsSchema(string $entity_type_id, array $settings, bool $valid): void {
-    if (!$valid) {
-      $this->expectException(SchemaIncompleteException::class);
-    }
+  #[DataProvider('dataProviderSchema')]
+  public function testSchema(array $conditions, bool $valid): void {
+    $filter = TestmodeFilter::create(['id' => 'test', 'label' => 'Test', 'entity_type' => 'user', 'conditions' => $conditions]);
+    $filter->set('applies_to', ['include' => ['user_admin_people'], 'exclude' => [], 'terms_overview' => FALSE]);
 
-    $this->setFilter($entity_type_id, ['settings' => $settings]);
+    $violations = $filter->getTypedData()->validate();
 
-    $this->assertSame($settings + ($this->testmode->getFilter($entity_type_id)?->getSettings() ?? []), $this->testmode->getFilter($entity_type_id)?->getSettings());
+    $this->assertSame($valid, $violations->count() === 0, (string) $violations);
   }
 
   /**
-   * Data provider for testSettingsSchema().
+   * Data provider for testSchema().
    *
    * @return array<string, array<int, mixed>>
    *   Test cases.
    */
-  public static function dataProviderSettingsSchema(): array {
+  public static function dataProviderSchema(): array {
     return [
-      'term overview' => ['taxonomy_term', ['overview' => FALSE], TRUE],
-      'no settings' => ['media', [], TRUE],
-      'setting another type does not have' => ['media', ['overview' => TRUE], FALSE],
-      'unknown term setting' => ['taxonomy_term', ['unknown' => TRUE], FALSE],
+      'valid' => [[['field' => 'mail', 'operator' => 'NOT LIKE', 'values' => ['%@example.com']]], TRUE],
+      'unknown operator' => [[['field' => 'mail', 'operator' => 'CONTAINS', 'values' => ['example']]], FALSE],
     ];
   }
 

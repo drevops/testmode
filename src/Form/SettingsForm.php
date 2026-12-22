@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Drupal\testmode\Form;
 
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Render\Markup;
 use Drupal\Core\Url;
+use Drupal\testmode\FilterChecker;
 use Drupal\testmode\Testmode;
+use Drupal\testmode\TestmodeFilterInterface;
 
 /**
  * Shows the general settings of test mode and the list of filters.
@@ -22,6 +26,7 @@ class SettingsForm extends ConfigFormBase {
     TypedConfigManagerInterface $typedConfigManager,
     protected Testmode $testmode,
     protected EntityTypeManagerInterface $entityTypeManager,
+    protected FilterChecker $checker,
   ) {
     parent::__construct($config_factory, $typedConfigManager);
   }
@@ -45,9 +50,7 @@ class SettingsForm extends ConfigFormBase {
    * {@inheritdoc}
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    $form['description'] = [
-      '#markup' => $this->t('Test mode is used to alter existing site data so it does not interfere with tests. For example, a list of content would have only content items created during a test.'),
-    ];
+    $form['drift'] = $this->buildDrift();
 
     $form['general'] = [
       '#type' => 'details',
@@ -58,7 +61,7 @@ class SettingsForm extends ConfigFormBase {
     $form['general']['mode'] = [
       '#type' => 'radios',
       '#title' => $this->t('Test mode'),
-      '#description' => $this->t('Enable test mode when debugging tests.'),
+      '#description' => $this->t('Filters apply only while test mode is enabled. Enable it to debug a test by hand.'),
       '#options' => [1 => $this->t('Enabled'), 0 => $this->t('Disabled')],
       '#default_value' => $this->testmode->isTestMode() ? 1 : 0,
     ];
@@ -66,7 +69,7 @@ class SettingsForm extends ConfigFormBase {
     $form['general']['search_api_max_items'] = [
       '#type' => 'number',
       '#title' => $this->t('Maximum matching items for Search API views'),
-      '#description' => $this->t('Search API cannot match the patterns, so Testmode finds the items that match them in the database and limits the search to the IDs of those items. The search still runs in Search API, with its keywords, filters and sorting. Testmode uses at most this many IDs, starting from the highest, which belong to the newest items. Applies to every filter.'),
+      '#description' => $this->t("Search API can't match patterns, so Testmode finds the matching items in the database and limits the search to their IDs. It keeps at most this many IDs per entity type, starting with the newest items."),
       '#min' => 1,
       '#required' => TRUE,
       '#default_value' => $this->testmode->getSearchApiMaxItems(),
@@ -75,23 +78,70 @@ class SettingsForm extends ConfigFormBase {
     $form = parent::buildForm($form, $form_state);
 
     $form['filters'] = [
-      '#type' => 'details',
-      '#title' => $this->t('Filters'),
-      '#description' => $this->t('Each filter lists the views of 1 entity type to apply the filtering to, with the patterns that test content matches. Test mode filters only the views that a filter lists.'),
-      '#open' => TRUE,
+      '#type' => 'container',
       '#weight' => 100,
+    ];
+
+    $form['filters']['title'] = [
+      '#type' => 'html_tag',
+      '#tag' => 'h2',
+      '#value' => $this->t('Filters'),
+    ];
+
+    $form['filters']['description'] = [
+      '#markup' => '<p>' . $this->t('A filter keeps the items of 1 entity type that match <strong>all</strong> of its conditions, in the listings it applies to. When several filters apply to a listing, an item stays if it matches <strong>any</strong> of them. A listing that no filter applies to shows every item.') . '</p>',
     ];
 
     $form['filters']['add'] = [
       '#type' => 'link',
       '#title' => $this->t('Add filter'),
-      '#url' => Url::fromRoute('entity.testmode_filter.add_page'),
-      '#attributes' => ['class' => ['button', 'button--small']],
+      '#url' => Url::fromRoute('entity.testmode_filter.add_form'),
+      '#attributes' => ['class' => ['button', 'button--primary', 'button--small']],
     ];
 
     $form['filters']['list'] = $this->entityTypeManager->getListBuilder('testmode_filter')->render();
 
     return $form;
+  }
+
+  /**
+   * Builds the warning about filters with problems.
+   *
+   * @return array<string, mixed>
+   *   A status messages element, or an empty array when no enabled filter has
+   *   problems.
+   */
+  protected function buildDrift(): array {
+    $problems = $this->checker->check();
+
+    if ($problems === []) {
+      return [];
+    }
+
+    $links = [];
+    $has_error = FALSE;
+    foreach ($problems as $id => $filter_problems) {
+      $filter = $this->testmode->getFilter((string) $id);
+      $links[] = $filter instanceof TestmodeFilterInterface ? (string) $filter->toLink(NULL, 'edit-form')->toString() : Html::escape((string) $id);
+      $has_error = $has_error || in_array(FilterChecker::ERROR, array_column($filter_problems, 'severity'), TRUE);
+    }
+
+    $message = $this->formatPlural(
+      count($problems),
+      'The drift check found problems in 1 filter: @filters. A filter names a field, bundle or view that the site does not have. Fix the filter, or the listings it applies to show the wrong items. <code>drush testmode:check</code> fails until then.',
+      'The drift check found problems in @count filters: @filters. A filter names a field, bundle or view that the site does not have. Fix each filter, or the listings it applies to show the wrong items. <code>drush testmode:check</code> fails until then.',
+      ['@filters' => Markup::create(implode(', ', $links))],
+    );
+
+    return [
+      '#theme' => 'status_messages',
+      '#message_list' => [$has_error ? 'error' : 'warning' => [$message]],
+      '#status_headings' => [
+        'error' => $this->t('Error message'),
+        'warning' => $this->t('Warning message'),
+      ],
+      '#weight' => -100,
+    ];
   }
 
   /**

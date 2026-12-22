@@ -4,28 +4,51 @@ declare(strict_types=1);
 
 namespace Drupal\testmode\Form;
 
-use Drupal\Component\Render\FormattableMarkup;
+use Drupal\Component\Utility\Html;
+use Drupal\Core\Entity\ContentEntityTypeInterface;
 use Drupal\Core\Entity\EntityForm;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Link;
 use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\Core\Url;
-use Drupal\search_api\IndexInterface;
-use Drupal\testmode\PatternFilter;
+use Drupal\testmode\Entity\TestmodeFilter;
+use Drupal\testmode\FieldPathResolver;
+use Drupal\testmode\FilterChecker;
+use Drupal\testmode\FilterListings;
+use Drupal\testmode\FilterQuery;
 use Drupal\testmode\Testmode;
 use Drupal\testmode\TestmodeFilterInterface;
-use Drupal\views\Views;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Adds or edits a Testmode filter.
+ * Adds, edits or duplicates a Testmode filter.
+ *
+ * The form keeps the entity type and the conditions in the form state, so the
+ * AJAX buttons can add, remove and change conditions without saving.
  */
 class TestmodeFilterForm extends EntityForm {
 
+  /**
+   * The form sections that the AJAX buttons read without validating the form.
+   */
+  protected const AJAX_SECTIONS = [['entity_type'], ['views'], ['views_other'], ['exclude'], ['terms_overview'], ['conditions']];
+
+  /**
+   * The ID of the wrapper of the settings that depend on the entity type.
+   */
+  protected const SETTINGS_WRAPPER = 'testmode-filter-settings';
+
+  /**
+   * The prefix of the checkbox keys of a value with a closed set.
+   *
+   * A checkbox whose key is '0' returns the same value checked or not, so the
+   * keys carry a prefix.
+   */
+  protected const CHOICE_PREFIX = 'v:';
+
   public function __construct(
-    protected Testmode $testmode,
-    protected PatternFilter $patternFilter,
+    protected FieldPathResolver $resolver,
+    protected FilterListings $listings,
+    protected FilterQuery $filterQuery,
+    protected FilterChecker $checker,
   ) {
   }
 
@@ -33,19 +56,16 @@ class TestmodeFilterForm extends EntityForm {
    * {@inheritdoc}
    */
   public function getEntityFromRouteMatch(RouteMatchInterface $route_match, $entity_type_id): EntityInterface {
-    $target = $route_match->getRawParameter('entity_type_id');
+    $entity = parent::getEntityFromRouteMatch($route_match, $entity_type_id);
 
-    if (!is_string($target)) {
-      return parent::getEntityFromRouteMatch($route_match, $entity_type_id);
+    if ($this->operation !== 'duplicate' || !$entity instanceof TestmodeFilterInterface) {
+      return $entity;
     }
 
-    // The add form exists only for entity types that can have a filter and
-    // have none yet.
-    if (!isset($this->patternFilter->filterableEntityTypes()[$target]) || $this->testmode->getFilter($target) instanceof TestmodeFilterInterface) {
-      throw new NotFoundHttpException();
-    }
+    $duplicate = $entity->createDuplicate();
+    $duplicate->set('label', (string) $this->t('@label (copy)', ['@label' => $entity->label()]));
 
-    return $this->testmode->getOrCreateFilter($target);
+    return $duplicate;
   }
 
   /**
@@ -54,116 +74,396 @@ class TestmodeFilterForm extends EntityForm {
   public function form(array $form, FormStateInterface $form_state): array {
     $form = parent::form($form, $form_state);
     $filter = $this->filter();
-    $entity_type_id = (string) $filter->id();
-    $entity_type = $this->entityTypeManager->getDefinition($entity_type_id, FALSE);
 
-    $form['entity_type'] = [
-      '#type' => 'item',
-      '#title' => $this->t('Entity type'),
-      '#markup' => $this->t('@label (@id)', ['@label' => $filter->label(), '@id' => $entity_type_id]),
+    if ($form_state->get('conditions') === NULL) {
+      $form_state->set('entity_type', $filter->getTargetEntityTypeId());
+      $form_state->set('conditions', $filter->getConditions());
+    }
+
+    $entity_type_id = (string) $form_state->get('entity_type');
+
+    $form['help'] = [
+      '#markup' => '<p>' . $this->t('A filter keeps the items of 1 entity type that match <strong>all</strong> of its conditions, in the listings it applies to. When other filters apply to the same listing, an item stays if it matches <strong>any</strong> of them.') . '</p>',
     ];
 
-    $view_options = $this->viewOptions($entity_type_id);
-    [$checked_views, $other_views] = $this->splitByOptions($filter->getViews(), $view_options);
-
-    $form['views'] = [
-      '#type' => 'checkboxes',
-      '#title' => $this->t('Views'),
-      '#description' => $this->t('The views of this entity type that the filter applies to, including views on a Search API index that holds it.'),
-      '#options' => $view_options,
-      '#default_value' => $checked_views,
-      '#access' => $view_options !== [],
-    ];
-
-    $form['views_other'] = [
-      '#type' => 'textarea',
-      '#title' => $view_options === [] ? $this->t('Views') : $this->t('Other views or wildcards'),
-      '#description' => $this->t('Machine names of views, 1 per line. Use <code>*</code> to match any characters, as in <code>media_*</code>. A view that does not exist yet, such as one that a test module installs, can be entered here.'),
-      '#rows' => 3,
-      '#default_value' => Testmode::arrayToMultiline($other_views),
-    ];
-
-    $like_doc_link = Link::fromTextAndUrl($this->t('MySQL LIKE'), Url::fromUri('https://dev.mysql.com/doc/refman/8.0/en/string-comparison-functions.html#operator_like'))->toString();
-
-    $like_doc = '<ul>';
-    $like_doc .= '<li><code>%</code> matches any number of characters, even zero characters.</li>';
-    $like_doc .= '<li><code>_</code> matches exactly one character.</li>';
-    $like_doc .= '<li><code>\%</code> matches one <code>%</code> character.</li>';
-    $like_doc .= '<li><code>\_</code> matches one <code>_</code> character.</li>';
-    $like_doc .= '</ul>';
-
-    $form['patterns'] = [
-      '#type' => 'textarea',
-      '#title' => $this->t('Patterns'),
-      '#description' => $this->t('Patterns that test content matches, 1 per line, in @like_doc_link syntax: @like_doc In a listed view, items whose fields match no pattern are filtered out.', [
-        '@like_doc_link' => $like_doc_link,
-        '@like_doc' => new FormattableMarkup($like_doc, []),
-      ]),
-      '#rows' => 3,
+    $form['label'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Name'),
       '#required' => TRUE,
-      '#default_value' => Testmode::arrayToMultiline($filter->getPatterns()),
+      '#maxlength' => 64,
+      '#default_value' => $filter->label(),
     ];
 
-    $field_options = $this->fieldOptions($entity_type_id);
-    [$checked_fields, $other_fields] = $this->splitByOptions($filter->getFields(), $field_options);
-    $label_field = $entity_type?->hasKey('label') ? (string) $entity_type->getKey('label') : NULL;
-
-    $form['fields'] = [
-      '#type' => 'checkboxes',
-      '#title' => $this->t('Fields'),
-      '#description' => $label_field === NULL
-        ? $this->t('The fields that the patterns match. An item matches when any of these fields matches any pattern. The entity type has no label field, so select or enter at least 1 field.')
-        : $this->t('The fields that the patterns match. An item matches when any of these fields matches any pattern. Leave the fields empty to match the %field label field.', ['%field' => $label_field]),
-      '#options' => $field_options,
-      '#default_value' => $checked_fields,
-      '#access' => $field_options !== [],
+    $form['id'] = [
+      '#type' => 'machine_name',
+      '#default_value' => $filter->isNew() ? '' : $filter->id(),
+      '#machine_name' => [
+        // A string callable, so the form cache can serialize it.
+        'exists' => TestmodeFilter::class . '::load',
+        'source' => ['label'],
+      ],
+      '#disabled' => !$filter->isNew(),
+      '#description' => $this->t("Use lowercase letters, numbers and underscores. The filter is saved as <code>testmode.filter.&lt;name&gt;.yml</code>, and the name can't change after the first save."),
     ];
 
-    $form['fields_other'] = [
-      '#type' => 'textarea',
-      '#title' => $field_options === [] ? $this->t('Fields') : $this->t('Other fields or wildcards'),
-      '#description' => $this->t('Field machine names, 1 per line. Use <code>*</code> to match any characters, as in <code>field_test_*</code>. Only base fields that hold 1 text value in the table of the entity data can be matched.'),
-      '#rows' => 2,
-      '#default_value' => Testmode::arrayToMultiline($other_fields),
+    $form['status'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Enabled'),
+      '#default_value' => $filter->status(),
     ];
 
-    $form['settings'] = $this->buildSettings($filter);
+    $form['entity_type'] = $filter->isNew()
+      ? [
+        '#type' => 'select',
+        '#title' => $this->t('Entity type'),
+        '#description' => $this->t("The filter keeps or removes items of this type. You can't change the entity type after the first save."),
+        '#options' => array_map(static fn(ContentEntityTypeInterface $entity_type): string => sprintf('%s (%s)', $entity_type->getLabel(), $entity_type->id()), $this->resolver->filterableEntityTypes()),
+        '#empty_option' => $this->t('- Select -'),
+        '#required' => TRUE,
+        '#default_value' => $entity_type_id,
+        '#ajax' => $this->ajax(),
+      ]
+      : [
+        '#type' => 'item',
+        '#title' => $this->t('Entity type'),
+        '#markup' => $this->t('@label (@id)', ['@label' => $this->resolver->entityTypeLabel($entity_type_id), '@id' => $entity_type_id]),
+      ];
+
+    // The selects trigger this button, which rebuilds the form without
+    // validating it. Without JavaScript, the button is visible.
+    $form['refresh'] = $this->ajaxButton($this->t('Update form'), 'testmode_refresh', '::refreshSubmit') + [
+      '#attributes' => ['class' => ['js-hide']],
+    ];
+
+    $form['settings'] = [
+      '#type' => 'container',
+      '#attributes' => ['id' => self::SETTINGS_WRAPPER],
+    ];
+
+    if ($entity_type_id === '') {
+      $form['settings']['empty'] = [
+        '#markup' => '<p>' . $this->t('Choose an entity type to list its views and fields.') . '</p>',
+      ];
+
+      return $form;
+    }
+
+    $form['settings']['applies_to'] = $this->buildAppliesTo($form_state, $filter, $entity_type_id);
+    $form['settings']['conditions_fieldset'] = $this->buildConditions($form_state, $entity_type_id);
+    $form['settings']['preview'] = $this->buildPreview($form_state, $entity_type_id);
 
     return $form;
   }
 
   /**
-   * Builds the options that only the entity type of a filter has.
+   * Builds the listings that the filter applies to.
    *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    * @param \Drupal\testmode\TestmodeFilterInterface $filter
    *   The filter.
+   * @param string $entity_type_id
+   *   The entity type ID.
    *
    * @return array<string, mixed>
-   *   The form element. Empty when the entity type has no options.
+   *   The fieldset.
    */
-  protected function buildSettings(TestmodeFilterInterface $filter): array {
-    $settings = match ($filter->id()) {
-      'taxonomy_term' => [
-        'overview' => [
-          '#type' => 'checkbox',
-          '#title' => $this->t('Include the terms overview page'),
-          '#description' => $this->t('The core terms overview page of a vocabulary does not use Views. Check this to filter it with the patterns too.'),
-          '#default_value' => (bool) $filter->getSetting('overview', FALSE),
-        ],
-      ],
-      default => [],
-    };
+  protected function buildAppliesTo(FormStateInterface $form_state, TestmodeFilterInterface $filter, string $entity_type_id): array {
+    $entity_type_label = $this->resolver->entityTypeLabel($entity_type_id);
+    $views = $this->listings->views($entity_type_id);
+    $options = [];
 
-    if ($settings === []) {
-      return [];
+    foreach ($views as $view_id => $view) {
+      $options[$view_id] = $view['search_api']
+        ? (string) $this->t('@label (@id), Search API', ['@label' => $view['label'], '@id' => $view_id])
+        : (string) $this->t('@label (@id)', ['@label' => $view['label'], '@id' => $view_id]);
+    }
+
+    $checked = array_values(array_intersect($filter->getInclude(), array_keys($options)));
+    $other = array_values(array_diff($filter->getInclude(), $checked));
+    $applies_now_ajax = $this->ajax('::appliesNowCallback', 'testmode-applies-now') + ['event' => 'change', 'progress' => ['type' => 'none']];
+
+    $element = [
+      '#type' => 'fieldset',
+      '#title' => $this->t('Applies to'),
+    ];
+
+    $element['views'] = [
+      '#type' => 'checkboxes',
+      '#title' => $this->t('Views of @label', ['@label' => $entity_type_label]),
+      '#options' => $options,
+      '#default_value' => $checked,
+      '#access' => $options !== [],
+      '#ajax' => $applies_now_ajax,
+    ];
+
+    $element['no_views'] = [
+      '#markup' => '<p>' . $this->t('No view lists @label items. Enter view names below for views that a test module adds.', ['@label' => $entity_type_label]) . '</p>',
+      '#access' => $options === [],
+    ];
+
+    $element['views_other'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Other views or wildcards'),
+      '#description' => $this->t('Enter view machine names, 1 per line. <code>*</code> matches any characters, so <code>*</code> alone matches every @label view and <code>media_*</code> matches every view whose name starts with <code>media_</code>.', ['@label' => $entity_type_label]),
+      '#rows' => 2,
+      '#default_value' => Testmode::arrayToMultiline($other),
+      '#ajax' => $applies_now_ajax,
+    ];
+
+    $element['exclude'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Exclude'),
+      '#description' => $this->t("Enter views to leave out, 1 per line, with the same wildcards. A view listed here stays unfiltered, even when it's also checked or included above."),
+      '#rows' => 2,
+      '#default_value' => Testmode::arrayToMultiline($filter->getExclude()),
+      '#ajax' => $applies_now_ajax,
+    ];
+
+    $element['terms_overview'] = [
+      '#type' => 'checkbox',
+      '#title' => $this->t('Also filter the terms overview page'),
+      '#description' => $this->t("The term list page of each vocabulary isn't a view, so the view options above don't cover it."),
+      '#default_value' => $filter->includesTermsOverview(),
+      '#access' => $entity_type_id === 'taxonomy_term',
+      '#ajax' => $applies_now_ajax,
+    ];
+
+    $element['applies_now'] = $this->buildAppliesNow($form_state, $filter, $entity_type_id);
+
+    return $element;
+  }
+
+  /**
+   * Builds the summary of the listings that the filter applies to.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   * @param \Drupal\testmode\TestmodeFilterInterface $filter
+   *   The filter.
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function buildAppliesNow(FormStateInterface $form_state, TestmodeFilterInterface $filter, string $entity_type_id): array {
+    $include = $form_state->hasValue('views') || $form_state->hasValue('views_other') ? $this->submittedInclude($form_state) : $filter->getInclude();
+    $exclude = $form_state->hasValue('exclude') ? Testmode::multilineToArray((string) $form_state->getValue('exclude')) : $filter->getExclude();
+    $terms_overview = $form_state->hasValue('terms_overview') ? (bool) $form_state->getValue('terms_overview') : $filter->includesTermsOverview();
+
+    $listings = $this->listings->selectedViews($entity_type_id, $include, $exclude);
+    if ($entity_type_id === 'taxonomy_term' && $terms_overview) {
+      $listings[] = (string) $this->t('the terms overview page');
+    }
+
+    $build = [
+      '#type' => 'container',
+      '#attributes' => ['id' => 'testmode-applies-now'],
+      'summary' => [
+        '#markup' => '<p><strong>' . $this->t('Applies to these listings:') . '</strong> ' . ($listings === [] ? $this->t('none') : Html::escape(implode(', ', $listings))) . '</p>',
+      ],
+    ];
+
+    $view_ids = array_keys($this->listings->views($entity_type_id));
+    $unknown = array_filter(array_merge($include, $exclude), static fn(string $entry): bool => !str_contains($entry, '*') && !in_array($entry, $view_ids, TRUE));
+    $unmatched = array_filter($include, static fn(string $entry): bool => str_contains($entry, '*') && array_filter($view_ids, static fn(string $view_id): bool => Testmode::matchWildcard($entry, $view_id)) === []);
+
+    if ($unknown !== []) {
+      $build['unknown'] = [
+        '#markup' => '<p>' . $this->t('No @label view is named %views. Keep the entry if a test module adds that view. Until it exists, the drift check reports it.', ['@label' => $this->resolver->entityTypeLabel($entity_type_id), '%views' => implode(', ', $unknown)]) . '</p>',
+      ];
+    }
+
+    if ($unmatched !== []) {
+      $build['unmatched'] = [
+        '#markup' => '<p>' . $this->t('The wildcard %wildcards matches no view yet.', ['%wildcards' => implode(', ', $unmatched)]) . '</p>',
+      ];
+    }
+
+    return $build;
+  }
+
+  /**
+   * Builds the table of conditions.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return array<string, mixed>
+   *   The fieldset.
+   */
+  protected function buildConditions(FormStateInterface $form_state, string $entity_type_id): array {
+    $element = [
+      '#type' => 'fieldset',
+      '#title' => $this->t('Conditions'),
+      '#description' => $this->t('An item must match <strong>all</strong> of these conditions. The field list also has the fields of the entities that each reference field points to, grouped under that reference field. To match either of 2 values on 1 field, enter both values in 1 condition.'),
+    ];
+
+    $element['conditions'] = [
+      '#type' => 'table',
+      '#tree' => TRUE,
+      '#header' => [$this->t('Field'), $this->t('Operator'), $this->t('Values'), ''],
+      '#empty' => $this->t('There are no conditions. Add at least 1.'),
+    ];
+
+    $field_options = $this->resolver->options($entity_type_id);
+    $known_paths = array_merge(...array_values(array_map(array_keys(...), $field_options)));
+    $conditions = $form_state->get('conditions');
+
+    foreach (is_array($conditions) ? array_values($conditions) : [] as $delta => $condition) {
+      if ($delta > 0) {
+        $element['conditions']['and_' . $delta] = [
+          'label' => [
+            '#markup' => '<strong>' . $this->t('AND') . '</strong>',
+            '#wrapper_attributes' => ['colspan' => 4],
+          ],
+        ];
+      }
+
+      $options = $field_options;
+      if ($condition['field'] !== '' && !in_array($condition['field'], $known_paths, TRUE)) {
+        $options = [$condition['field'] => (string) $this->t('@path (missing)', ['@path' => $condition['field']])] + $options;
+      }
+
+      $negative = in_array($condition['operator'], ['NOT LIKE', '!='], TRUE);
+
+      $element['conditions'][$delta] = [
+        'field' => [
+          '#type' => 'select',
+          '#title' => $this->t('Field'),
+          '#title_display' => 'invisible',
+          '#options' => $options,
+          '#empty_option' => $this->t('- Select a field -'),
+          '#default_value' => $condition['field'],
+          '#ajax' => $this->ajax(),
+        ],
+        'operator' => [
+          '#type' => 'select',
+          '#title' => $this->t('Operator'),
+          '#title_display' => 'invisible',
+          '#options' => $this->operatorOptions(),
+          '#default_value' => $condition['operator'],
+          '#description' => $negative ? $this->t('True when <strong>none</strong> of the values match, or when the field is empty.') : $this->t('True when <strong>any</strong> of the values matches.'),
+          '#ajax' => $this->ajax(),
+        ],
+        'values' => $this->buildValues($entity_type_id, $condition),
+        'remove' => $this->ajaxButton($this->t('Remove'), 'testmode_remove_' . $delta, '::removeConditionSubmit') + [
+          '#condition_delta' => $delta,
+        ],
+      ];
+    }
+
+    $element['add'] = $this->ajaxButton($this->t('Add condition'), 'testmode_add_condition', '::addConditionSubmit');
+
+    return $element;
+  }
+
+  /**
+   * Builds the values widget of a condition.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param array{field: string, operator: string, values: list<string>} $condition
+   *   The condition.
+   *
+   * @return array<string, mixed>
+   *   Checkboxes for a closed set of values with the '=' and '!=' operators,
+   *   a textarea otherwise.
+   */
+  protected function buildValues(string $entity_type_id, array $condition): array {
+    $like = str_contains($condition['operator'], 'LIKE');
+    $choices = !$like && $condition['field'] !== '' ? $this->resolver->choices($entity_type_id, $condition['field']) : NULL;
+
+    if ($choices !== NULL) {
+      $options = [];
+      foreach ($choices as $value => $label) {
+        $options[self::CHOICE_PREFIX . $value] = (string) $this->t('@label (@value)', ['@label' => $label, '@value' => $value]);
+      }
+
+      return [
+        '#type' => 'checkboxes',
+        '#title' => $this->t('Values'),
+        '#title_display' => 'invisible',
+        '#options' => $options,
+        '#default_value' => array_map(static fn(string $value): string => self::CHOICE_PREFIX . $value, array_values(array_intersect($condition['values'], array_map(strval(...), array_keys($choices))))),
+      ];
+    }
+
+    if ($like) {
+      $description = $this->t('Enter 1 pattern per line. <code>%</code> matches any number of characters and <code>_</code> matches exactly 1.');
+    }
+    else {
+      $description = $this->t('Enter 1 value per line.');
     }
 
     return [
-      '#type' => 'details',
-      '#title' => $this->t('@label options', ['@label' => $filter->label()]),
-      '#open' => TRUE,
-      '#tree' => TRUE,
-    ] + $settings;
+      '#type' => 'textarea',
+      '#title' => $this->t('Values'),
+      '#title_display' => 'invisible',
+      '#rows' => 2,
+      '#default_value' => Testmode::arrayToMultiline($condition['values']),
+      '#description' => $description,
+    ];
+  }
+
+  /**
+   * Builds the preview of the matching items.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return array<string, mixed>
+   *   The fieldset.
+   */
+  protected function buildPreview(FormStateInterface $form_state, string $entity_type_id): array {
+    $element = [
+      '#type' => 'fieldset',
+      '#title' => $this->t('Preview'),
+    ];
+
+    $element['button'] = $this->ajaxButton($this->t('Preview matches'), 'testmode_preview', '::previewSubmit', '::previewCallback', 'testmode-filter-preview');
+
+    $element['result'] = [
+      '#type' => 'container',
+      '#attributes' => ['id' => 'testmode-filter-preview'],
+    ];
+
+    $preview = $form_state->get('preview');
+    if (!is_array($preview)) {
+      return $element;
+    }
+
+    $entity_type_label = $this->resolver->entityTypeLabel($entity_type_id);
+
+    if (isset($preview['error'])) {
+      $element['result']['error'] = [
+        '#markup' => '<p>' . $this->t('Fix these conditions to preview the matches: @errors', ['@errors' => $preview['error']]) . '</p>',
+      ];
+
+      return $element;
+    }
+
+    $element['result']['count'] = [
+      '#markup' => '<p>' . $this->formatPlural((int) $preview['count'], 'Matches 1 of @total @label items.', 'Matches @count of @total @label items.', ['@total' => $preview['total'], '@label' => $entity_type_label]) . '</p>',
+    ];
+
+    $element['result']['labels'] = [
+      '#theme' => 'item_list',
+      '#list_type' => 'ol',
+      '#items' => $preview['labels'],
+      '#access' => $preview['labels'] !== [],
+    ];
+
+    $element['result']['note'] = [
+      '#markup' => '<p>' . $this->t('The list shows up to 10 matches, newest first. The preview checks every @label item, whichever listings the filter applies to.', ['@label' => mb_strtolower($entity_type_label)]) . '</p>',
+    ];
+
+    return $element;
   }
 
   /**
@@ -172,17 +472,176 @@ class TestmodeFilterForm extends EntityForm {
   public function validateForm(array &$form, FormStateInterface $form_state): void {
     parent::validateForm($form, $form_state);
 
-    $entity_type_id = (string) $this->filter()->id();
-    $fields = $this->submittedList($form_state, 'fields');
+    $this->syncConditions($form_state);
+    $entity_type_id = $this->submittedEntityTypeId($form_state);
 
-    try {
-      $this->patternFilter->resolveFields($entity_type_id, $fields);
+    if ($entity_type_id === '') {
+      return;
     }
-    catch (\InvalidArgumentException $exception) {
-      // The checkboxes offer only fields that can be matched, so the cause is
-      // in the free text or in an empty selection.
-      $form_state->setErrorByName('fields_other', $exception->getMessage());
+
+    $conditions = (array) $form_state->get('conditions');
+
+    if ($conditions === []) {
+      $form_state->setErrorByName('conditions', $this->t('Add at least 1 condition. A filter with no conditions matches no items.'));
     }
+
+    foreach ($conditions as $delta => $condition) {
+      try {
+        $this->resolver->resolve($entity_type_id, $condition['field']);
+      }
+      catch (\InvalidArgumentException $exception) {
+        $form_state->setErrorByName('conditions][' . $delta . '][field', $condition['field'] === '' ? $this->t('Choose a field.') : $exception->getMessage());
+      }
+
+      if ($condition['values'] === []) {
+        $form_state->setErrorByName('conditions][' . $delta . '][values', $this->t('Enter at least 1 value.'));
+      }
+    }
+  }
+
+  /**
+   * Accepts a submission of an AJAX button without validating the form.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   */
+  public function ajaxValidate(array &$form, FormStateInterface $form_state): void {
+  }
+
+  /**
+   * Rebuilds the form after the entity type, a field or an operator changes.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   */
+  public function refreshSubmit(array &$form, FormStateInterface $form_state): void {
+    $entity_type_id = $this->submittedEntityTypeId($form_state);
+
+    if ($entity_type_id !== (string) $form_state->get('entity_type')) {
+      $form_state->set('entity_type', $entity_type_id);
+      $form_state->set('conditions', $this->defaultConditions($entity_type_id));
+      $this->clearInput($form_state, ['views', 'views_other', 'exclude', 'terms_overview']);
+    }
+    else {
+      $this->syncConditions($form_state);
+    }
+
+    $form_state->set('preview', NULL);
+    $this->clearInput($form_state, ['conditions']);
+    $form_state->setRebuild();
+  }
+
+  /**
+   * Adds an empty condition.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   */
+  public function addConditionSubmit(array &$form, FormStateInterface $form_state): void {
+    $this->syncConditions($form_state);
+
+    $conditions = (array) $form_state->get('conditions');
+    $conditions[] = ['field' => '', 'operator' => 'LIKE', 'values' => []];
+    $form_state->set('conditions', $conditions);
+
+    $this->clearInput($form_state, ['conditions']);
+    $form_state->setRebuild();
+  }
+
+  /**
+   * Removes the condition of the clicked button.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   */
+  public function removeConditionSubmit(array &$form, FormStateInterface $form_state): void {
+    $this->syncConditions($form_state);
+
+    $conditions = (array) $form_state->get('conditions');
+    unset($conditions[(int) ($form_state->getTriggeringElement()['#condition_delta'] ?? -1)]);
+    $form_state->set('conditions', array_values($conditions));
+    $form_state->set('preview', NULL);
+
+    $this->clearInput($form_state, ['conditions']);
+    $form_state->setRebuild();
+  }
+
+  /**
+   * Counts the items that match the conditions.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   */
+  public function previewSubmit(array &$form, FormStateInterface $form_state): void {
+    $this->syncConditions($form_state);
+
+    $filter = $this->entityTypeManager->getStorage('testmode_filter')->create([
+      'id' => 'testmode_preview',
+      'label' => 'Preview',
+      'entity_type' => (string) $form_state->get('entity_type'),
+    ]);
+
+    if ($filter instanceof TestmodeFilterInterface) {
+      $filter->setConditions((array) $form_state->get('conditions'));
+
+      try {
+        $form_state->set('preview', $this->filterQuery->preview($filter));
+      }
+      catch (\InvalidArgumentException $exception) {
+        $form_state->set('preview', ['error' => $exception->getMessage()]);
+      }
+    }
+
+    $form_state->setRebuild();
+  }
+
+  /**
+   * Returns the settings that depend on the entity type.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   *
+   * @return array<string, mixed>
+   *   The settings wrapper.
+   */
+  public function ajaxCallback(array &$form): array {
+    return $form['settings'];
+  }
+
+  /**
+   * Returns the summary of the listings that the filter applies to.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   *
+   * @return array<string, mixed>
+   *   The summary.
+   */
+  public function appliesNowCallback(array &$form): array {
+    return $form['settings']['applies_to']['applies_now'] ?? [];
+  }
+
+  /**
+   * Returns the preview of the matching items.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   *
+   * @return array<string, mixed>
+   *   The preview.
+   */
+  public function previewCallback(array &$form): array {
+    return $form['settings']['preview']['result'] ?? [];
   }
 
   /**
@@ -193,14 +652,26 @@ class TestmodeFilterForm extends EntityForm {
       return;
     }
 
-    $entity->setViews($this->submittedList($form_state, 'views'));
-    $entity->setPatterns((string) $form_state->getValue('patterns'));
-    $entity->setFields($this->submittedList($form_state, 'fields'));
-
-    $settings = $form_state->getValue('settings');
-    foreach (is_array($settings) ? $settings : [] as $key => $value) {
-      $entity->setSetting((string) $key, (bool) $value);
+    if ($form_state->hasValue('label')) {
+      $entity->set('label', trim((string) $form_state->getValue('label')));
     }
+
+    if ($entity->isNew()) {
+      if ($form_state->hasValue('id')) {
+        $entity->set('id', (string) $form_state->getValue('id'));
+      }
+
+      $entity->setTargetEntityTypeId((string) $form_state->get('entity_type'));
+    }
+
+    if ($form_state->hasValue('status')) {
+      $entity->setStatus((bool) $form_state->getValue('status'));
+    }
+
+    $entity->setInclude($this->submittedInclude($form_state));
+    $entity->setExclude((string) $form_state->getValue('exclude'));
+    $entity->setTermsOverview($entity->getTargetEntityTypeId() === 'taxonomy_term' && (bool) $form_state->getValue('terms_overview'));
+    $entity->setConditions((array) $form_state->get('conditions'));
   }
 
   /**
@@ -212,11 +683,12 @@ class TestmodeFilterForm extends EntityForm {
 
     $this->messenger()->addStatus($this->t('Saved the %label filter.', ['%label' => $filter->label()]));
 
-    $view_ids = $this->moduleHandler->moduleExists('views') ? array_keys($this->entityTypeManager->getStorage('view')->loadMultiple()) : [];
-    foreach ($filter->getViews() as $entry) {
-      if (str_contains($entry, '*') && array_filter($view_ids, static fn(string $view_id): bool => Testmode::matchWildcard($entry, $view_id)) === []) {
-        $this->messenger()->addWarning($this->t('The wildcard %entry matches no view yet.', ['%entry' => $entry]));
-      }
+    $problems = $this->checker->problems($filter);
+    if ($problems !== []) {
+      $this->messenger()->addWarning($this->t('The drift check reports these problems in %label: @problems', [
+        '%label' => $filter->label(),
+        '@problems' => implode(' ', array_column($problems, 'message')),
+      ]));
     }
 
     $form_state->setRedirect('testmode.admin_settings');
@@ -239,113 +711,182 @@ class TestmodeFilterForm extends EntityForm {
   }
 
   /**
-   * Gets the views that list an entity type.
+   * Gets the AJAX settings of an element that rebuilds the form.
    *
-   * @param string $entity_type_id
-   *   The entity type ID.
+   * @param string $callback
+   *   The callback that returns the part of the form to replace.
+   * @param string $wrapper
+   *   The ID of the element to replace.
    *
-   * @return array<string, string>
-   *   View labels, keyed by machine name and sorted by label. A view lists
-   *   the entity type when its base table belongs to the entity type, or when
-   *   it queries a Search API index that holds the entity type.
+   * @return array<string, mixed>
+   *   The settings, which submit the form through the refresh button.
    */
-  protected function viewOptions(string $entity_type_id): array {
-    if (!$this->moduleHandler->moduleExists('views')) {
-      return [];
-    }
-
-    $views_data = Views::viewsData();
-    $index_storage = $this->entityTypeManager->hasDefinition('search_api_index') ? $this->entityTypeManager->getStorage('search_api_index') : NULL;
-
-    $options = [];
-    foreach ($this->entityTypeManager->getStorage('view')->loadMultiple() as $view_id => $view) {
-      $base_table = (string) $view->get('base_table');
-      $label = $this->t('@label (@id)', ['@label' => $view->label(), '@id' => $view_id]);
-
-      if ($index_storage !== NULL && str_starts_with($base_table, 'search_api_index_')) {
-        $index = $index_storage->load(substr($base_table, strlen('search_api_index_')));
-
-        if ($index instanceof IndexInterface && $index->isValidDatasource('entity:' . $entity_type_id)) {
-          $options[(string) $view_id] = (string) $this->t('@label, Search API', ['@label' => $label]);
-        }
-
-        continue;
-      }
-
-      if (($views_data->get($base_table)['table']['entity type'] ?? NULL) === $entity_type_id) {
-        $options[(string) $view_id] = (string) $label;
-      }
-    }
-
-    natcasesort($options);
-
-    return $options;
+  protected function ajax(string $callback = '::ajaxCallback', string $wrapper = self::SETTINGS_WRAPPER): array {
+    return [
+      'callback' => $callback,
+      'wrapper' => $wrapper,
+      'trigger_as' => ['name' => 'testmode_refresh'],
+    ];
   }
 
   /**
-   * Gets the fields of an entity type that the patterns can match.
+   * Builds a button that changes the form without validating it.
+   *
+   * @param \Drupal\Core\StringTranslation\TranslatableMarkup|string $label
+   *   The button label.
+   * @param string $name
+   *   The button name, unique in the form.
+   * @param string $submit
+   *   The submit handler.
+   * @param string $callback
+   *   The AJAX callback.
+   * @param string $wrapper
+   *   The ID of the element that the callback replaces.
+   *
+   * @return array<string, mixed>
+   *   The button.
+   */
+  protected function ajaxButton($label, string $name, string $submit, string $callback = '::ajaxCallback', string $wrapper = self::SETTINGS_WRAPPER): array {
+    return [
+      '#type' => 'submit',
+      '#value' => $label,
+      '#name' => $name,
+      '#submit' => [$submit],
+      '#validate' => ['::ajaxValidate'],
+      '#limit_validation_errors' => self::AJAX_SECTIONS,
+      '#ajax' => [
+        'callback' => $callback,
+        'wrapper' => $wrapper,
+      ],
+    ];
+  }
+
+  /**
+   * Gets the operator options.
+   *
+   * @return array<string, string>
+   *   Operator labels keyed by operator.
+   */
+  protected function operatorOptions(): array {
+    return [
+      'LIKE' => (string) $this->t('matches'),
+      'NOT LIKE' => (string) $this->t("doesn't match"),
+      '=' => (string) $this->t('is'),
+      '!=' => (string) $this->t('is not'),
+    ];
+  }
+
+  /**
+   * Gets the conditions that a new filter of an entity type starts with.
    *
    * @param string $entity_type_id
    *   The entity type ID.
    *
-   * @return array<string, string>
-   *   Option labels, keyed by field name. The label field is marked.
+   * @return list<array{field: string, operator: string, values: list<string>}>
+   *   A LIKE condition on the label field, or no condition when the entity
+   *   type has no label field that a condition can match.
    */
-  protected function fieldOptions(string $entity_type_id): array {
+  protected function defaultConditions(string $entity_type_id): array {
+    $entity_type = $this->entityTypeManager->getDefinition($entity_type_id, FALSE);
+    $label_key = $entity_type?->getKey('label');
+
+    if (!is_string($label_key) || $label_key === '') {
+      return [];
+    }
+
     try {
-      $fields = $this->patternFilter->matchableFields($entity_type_id);
+      $this->resolver->resolve($entity_type_id, $label_key);
     }
     catch (\InvalidArgumentException) {
       return [];
     }
 
-    $entity_type = $this->entityTypeManager->getDefinition($entity_type_id, FALSE);
-    $label_field = $entity_type?->hasKey('label') ? $entity_type->getKey('label') : NULL;
-
-    $options = [];
-    foreach ($fields as $name => $label) {
-      $options[$name] = $name === $label_field
-        ? (string) $this->t('@label (@name), label field', ['@label' => $label, '@name' => $name])
-        : (string) $this->t('@label (@name)', ['@label' => $label, '@name' => $name]);
-    }
-
-    return $options;
+    return [['field' => $label_key, 'operator' => 'LIKE', 'values' => []]];
   }
 
   /**
-   * Splits stored entries into picker options and other entries.
-   *
-   * @param string[] $entries
-   *   The stored entries.
-   * @param array<string, string> $options
-   *   The picker options.
-   *
-   * @return array{0: string[], 1: string[]}
-   *   The entries that are options, and the other entries.
-   */
-  protected function splitByOptions(array $entries, array $options): array {
-    $checked = array_values(array_filter($entries, static fn(string $entry): bool => isset($options[$entry])));
-
-    return [$checked, array_values(array_diff($entries, $checked))];
-  }
-
-  /**
-   * Gets a list from the checked options and the free text of a picker.
+   * Copies the submitted conditions into the form state storage.
    *
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   The form state.
-   * @param string $name
-   *   The name of the picker: 'views' or 'fields'.
+   */
+  protected function syncConditions(FormStateInterface $form_state): void {
+    $submitted = $form_state->getValue('conditions');
+
+    if (!is_array($submitted)) {
+      return;
+    }
+
+    $conditions = [];
+    foreach ($submitted as $delta => $row) {
+      if (!is_int($delta) || !is_array($row)) {
+        continue;
+      }
+
+      $values = $row['values'] ?? [];
+      if (is_array($values)) {
+        $checked = array_filter(array_map(strval(...), $values), static fn(string $value): bool => str_starts_with($value, self::CHOICE_PREFIX));
+        $values = array_values(array_map(static fn(string $value): string => substr($value, strlen(self::CHOICE_PREFIX)), $checked));
+      }
+      else {
+        $values = Testmode::multilineToArray((string) $values);
+      }
+
+      $conditions[] = [
+        'field' => (string) ($row['field'] ?? ''),
+        'operator' => in_array($row['operator'] ?? NULL, TestmodeFilterInterface::OPERATORS, TRUE) ? (string) $row['operator'] : 'LIKE',
+        'values' => array_values(array_unique($values)),
+      ];
+    }
+
+    $form_state->set('conditions', $conditions);
+  }
+
+  /**
+   * Gets the entity type of the filter from the submission.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return string
+   *   The selected entity type of a new filter, or the stored one.
+   */
+  protected function submittedEntityTypeId(FormStateInterface $form_state): string {
+    return $this->filter()->isNew() && $form_state->hasValue('entity_type') ? (string) $form_state->getValue('entity_type') : (string) $form_state->get('entity_type');
+  }
+
+  /**
+   * Gets the include list from the checked views and the free text.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
    *
    * @return string[]
-   *   The checked options, then the lines of the free text, without
-   *   duplicates.
+   *   The checked views, then the lines of the free text, without duplicates.
    */
-  protected function submittedList(FormStateInterface $form_state, string $name): array {
-    $checked = $form_state->getValue($name);
+  protected function submittedInclude(FormStateInterface $form_state): array {
+    $checked = $form_state->getValue('views');
     $checked = is_array($checked) ? array_values(array_filter(array_map(strval(...), $checked), static fn(string $value): bool => $value !== '' && $value !== '0')) : [];
 
-    return array_values(array_unique(array_merge($checked, Testmode::multilineToArray((string) $form_state->getValue($name . '_other')))));
+    return array_values(array_unique(array_merge($checked, Testmode::multilineToArray((string) $form_state->getValue('views_other')))));
+  }
+
+  /**
+   * Removes submitted input, so the rebuilt elements show the stored values.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   * @param string[] $keys
+   *   The top-level input keys.
+   */
+  protected function clearInput(FormStateInterface $form_state, array $keys): void {
+    $input = $form_state->getUserInput();
+
+    foreach ($keys as $key) {
+      unset($input[$key]);
+    }
+
+    $form_state->setUserInput($input);
   }
 
 }

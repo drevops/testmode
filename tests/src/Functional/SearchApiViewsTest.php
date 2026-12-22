@@ -45,14 +45,14 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
       ->addItemsAll(Index::load('test_content_index'));
     $this->indexItems('test_content_index');
 
-    $this->setFilter('node', ['patterns' => $this->patterns('node')]);
+    $this->filterByPatterns('node', $this->patterns('node'), ['include' => []]);
 
     // Logging in bypasses the page cache.
     $account = $this->drupalCreateUser();
     $this->assertNotEmpty($account);
     $this->drupalLogin($account);
 
-    $this->setFilter('node', ['views' => 'test_testmode_searchapi']);
+    $this->filterByPatterns('node', $this->patterns('node'), ['include' => ['test_testmode_searchapi']]);
 
     $this->drupalGet('/search');
     $this->submitForm([
@@ -70,7 +70,7 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
 
     $this->assertLabels($labels['matching'], $labels['other']);
 
-    $this->setFilter('node', ['patterns' => ['[NONE%']]);
+    $this->filterByPatterns('node', ['[NONE%'], ['include' => ['test_testmode_searchapi']]);
 
     $this->drupalGet('/search');
     $this->submitForm([
@@ -91,8 +91,7 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
       ->addItemsAll(Index::load('test_entity_test_mul_index'));
     $this->indexItems('test_entity_test_mul_index');
 
-    $this->setFilter('entity_test_mul', ['views' => ['test_testmode_searchapi_entity_test_mul']]);
-    $this->setFilter('entity_test_mul', ['patterns' => $this->patterns('entity_test_mul')]);
+    $this->filterByPatterns('entity_test_mul', $this->patterns('entity_test_mul'), ['include' => ['test_testmode_searchapi_entity_test_mul']]);
 
     // Logging in bypasses the page cache.
     $this->drupalLogin($this->drupalCreateUser(['view test entity']));
@@ -105,7 +104,7 @@ class SearchApiViewsTest extends TestmodeFunctionalTestBase {
     $this->drupalGet('/search-entity-test-mul');
     $this->assertLabels($labels['matching'], $labels['other']);
 
-    $this->setFilter('entity_test_mul', ['patterns' => ['[NONE%']]);
+    $this->filterByPatterns('entity_test_mul', ['[NONE%'], ['include' => ['test_testmode_searchapi_entity_test_mul']]);
 
     $this->drupalGet('/search-entity-test-mul');
     $this->assertLabels([], array_merge($labels['other'], $labels['matching']));

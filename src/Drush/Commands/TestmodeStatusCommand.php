@@ -18,7 +18,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Reports whether test mode is on, with the global settings and the filters.
  */
-#[AsCommand(name: self::NAME, description: 'Show whether test mode is on, with the views and patterns it filters by.')]
+#[AsCommand(name: self::NAME, description: 'Show whether test mode is on, with the filters and their views and conditions.')]
 #[CLI\Formatter(returnType: PropertyList::class, defaultFormatter: 'table')]
 #[CLI\FieldLabels(labels: [
   'mode' => 'Test mode',
@@ -61,17 +61,21 @@ final class TestmodeStatusCommand extends Command {
    * Builds the status of test mode.
    *
    * @return \Consolidation\OutputFormatters\StructuredData\PropertyList
-   *   The mode, the Search API item limit and, under 'filters', the views,
-   *   patterns, fields and settings of each filter, keyed by entity type ID.
+   *   The mode, the Search API item limit and, under 'filters', the label,
+   *   entity type, status, listings and conditions of each filter, keyed by
+   *   filter ID.
    */
   protected function status(): PropertyList {
     $filters = [];
-    foreach ($this->testmode->getFilters() as $entity_type_id => $filter) {
-      $filters[$entity_type_id] = [
-        'views' => $filter->getViews(),
-        'patterns' => $filter->getPatterns(),
-        'fields' => $filter->getFields(),
-        'settings' => $filter->getSettings(),
+    foreach ($this->testmode->getFilters() as $id => $filter) {
+      $filters[$id] = [
+        'label' => (string) $filter->label(),
+        'entity_type' => $filter->getTargetEntityTypeId(),
+        'status' => $filter->status() ? 'enabled' : 'disabled',
+        'include' => $filter->getInclude(),
+        'exclude' => $filter->getExclude(),
+        'terms_overview' => $filter->includesTermsOverview(),
+        'conditions' => $filter->getConditions(),
       ];
     }
 
@@ -106,21 +110,27 @@ final class TestmodeStatusCommand extends Command {
   /**
    * Renders a filter as text.
    *
-   * @param int|string $entity_type_id
-   *   The entity type ID of the filter.
+   * @param int|string $id
+   *   The filter ID.
    * @param array<string, mixed> $value
-   *   The views, patterns, fields and settings of the filter.
+   *   The filter values from status().
    *
    * @return string
-   *   The filter as '<id>: views: ...; patterns: ...; fields: ...', with
-   *   'label' for no fields and the enabled settings at the end.
+   *   The filter as '<id> (<entity type>, <status>): views: ...; conditions:
+   *   ...', with 'except' entries and the terms overview page when set.
    */
-  protected static function renderFilter(int|string $entity_type_id, array $value): string {
-    $fields = $value['fields'] ?? [];
-    $settings = array_keys(array_filter($value['settings'] ?? []));
-    $line = sprintf('%s: views: %s; patterns: %s; fields: %s', $entity_type_id, implode(', ', $value['views'] ?? []), implode(', ', $value['patterns'] ?? []), $fields === [] ? 'label' : implode(', ', $fields));
+  protected static function renderFilter(int|string $id, array $value): string {
+    $views = implode(', ', $value['include'] ?? []);
+    if (($value['exclude'] ?? []) !== []) {
+      $views .= ' except ' . implode(', ', $value['exclude']);
+    }
+    if (!empty($value['terms_overview'])) {
+      $views .= ($views === '' ? '' : ', ') . 'terms overview';
+    }
 
-    return $settings === [] ? $line : $line . '; ' . implode(', ', $settings);
+    $conditions = array_map(static fn(array $condition): string => sprintf('%s %s %s', $condition['field'], $condition['operator'], implode('|', $condition['values'])), $value['conditions'] ?? []);
+
+    return sprintf('%s (%s, %s): views: %s; conditions: %s', $id, $value['entity_type'] ?? '', $value['status'] ?? '', $views === '' ? 'none' : $views, $conditions === [] ? 'none' : implode(' AND ', $conditions));
   }
 
 }

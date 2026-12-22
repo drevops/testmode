@@ -51,9 +51,7 @@ class ViewsTest extends TestmodeFunctionalTestBase {
   public function testView(string $type, string $view_id, string $path, string $cache, array $headers): void {
     $labels = $this->createEntities($type, 20);
 
-    $entity_type_id = $type === 'term' ? 'taxonomy_term' : $type;
-    $this->setFilter($entity_type_id, ['views' => [$view_id]]);
-    $this->setFilter($entity_type_id, ['patterns' => $this->patterns($type)]);
+    $this->filterByPatterns($type, $this->patterns($type), ['include' => [$view_id]]);
 
     $view = Views::getView($view_id);
     $this->assertNotNull($view);

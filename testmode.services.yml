@@ -10,4 +10,7 @@ services:
     arguments: ['testmode']
 
   Drupal\testmode\Testmode: ~
-  Drupal\testmode\PatternFilter: ~
+  Drupal\testmode\FieldPathResolver: ~
+  Drupal\testmode\FilterListings: ~
+  Drupal\testmode\FilterChecker: ~
+  Drupal\testmode\FilterQuery: ~

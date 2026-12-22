@@ -8,21 +8,11 @@ testmode.admin_settings:
   options:
     _admin_route: TRUE
 
-entity.testmode_filter.add_page:
+entity.testmode_filter.add_form:
   path: '/admin/config/development/testmode/filter/add'
   defaults:
-    _controller: '\Drupal\testmode\Controller\TestmodeFilterController::addPage'
-    _title: 'Add filter'
-  requirements:
-    _entity_create_access: 'testmode_filter'
-  options:
-    _admin_route: TRUE
-
-entity.testmode_filter.add_form:
-  path: '/admin/config/development/testmode/filter/add/{entity_type_id}'
-  defaults:
     _entity_form: 'testmode_filter.add'
-    _title_callback: '\Drupal\testmode\Controller\TestmodeFilterController::addTitle'
+    _title: 'Add filter'
   requirements:
     _entity_create_access: 'testmode_filter'
   options:
@@ -33,6 +23,16 @@ entity.testmode_filter.edit_form:
   defaults:
     _entity_form: 'testmode_filter.edit'
     _title_callback: '\Drupal\Core\Entity\Controller\EntityController::editTitle'
+  requirements:
+    _entity_access: 'testmode_filter.update'
+  options:
+    _admin_route: TRUE
+
+entity.testmode_filter.duplicate_form:
+  path: '/admin/config/development/testmode/filter/{testmode_filter}/duplicate'
+  defaults:
+    _entity_form: 'testmode_filter.duplicate'
+    _title: 'Duplicate filter'
   requirements:
     _entity_access: 'testmode_filter.update'
   options:
