@@ -120,8 +120,14 @@ class FilterChecker {
       return ['values' => 'Enter 2 values: the minimum, then the maximum.'];
     }
 
+    $numeric = in_array($operator, ConditionOperators::NUMERIC, TRUE) ? $this->resolver->numericColumn($entity_type_id, $condition['field']) : NULL;
+
     foreach ($values as $value) {
-      if ($kind === 'number' && in_array($operator, ConditionOperators::NUMERIC, TRUE) && !is_numeric($value)) {
+      if ($numeric === 'integer' && preg_match('/^-?\d+$/', $value) !== 1) {
+        return ['values' => sprintf('"%s" is not a whole number.', $value)];
+      }
+
+      if ($numeric === 'decimal' && !is_numeric($value)) {
         return ['values' => sprintf('"%s" is not a number.', $value)];
       }
 

@@ -311,6 +311,36 @@ class FieldPathResolver {
   }
 
   /**
+   * Gets whether the column of a field path holds numbers.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $path
+   *   The field path.
+   *
+   * @return string|null
+   *   'integer' or 'decimal' for a numeric column, such as an ID, a reference
+   *   target ID or a boolean. NULL for other columns and for paths that do not
+   *   resolve.
+   */
+  public function numericColumn(string $entity_type_id, string $path): ?string {
+    try {
+      $columns = $this->resolve($entity_type_id, $path);
+    }
+    catch (\InvalidArgumentException) {
+      return NULL;
+    }
+
+    $column = $columns[array_key_last($columns)];
+
+    return match ($column->definition->getColumns()[$column->property]['type'] ?? '') {
+      'int', 'serial' => 'integer',
+      'float', 'numeric' => 'decimal',
+      default => NULL,
+    };
+  }
+
+  /**
    * Gets the entity type that a field path references.
    *
    * @param string $entity_type_id

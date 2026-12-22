@@ -8,6 +8,7 @@ use Drupal\Core\Database\Query\AlterableInterface;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\search_api\Plugin\views\query\SearchApiQuery;
+use Drupal\testmode\ConditionOperators;
 use Drupal\testmode\FieldPathResolver;
 use Drupal\testmode\FilterListings;
 use Drupal\testmode\FilterQuery;
@@ -67,6 +68,8 @@ class TestmodeViewsHooks {
         return;
       }
 
+      $this->limitCaching($view, $filters);
+
       // Both the built select and the clone that keys the Views results cache
       // have these tags. The condition from queryTestmodeFilterAlter() is
       // therefore part of the results cache key.
@@ -78,7 +81,7 @@ class TestmodeViewsHooks {
       return;
     }
 
-    $this->alterSearchApiQuery($view_id, $query);
+    $this->alterSearchApiQuery($view, $query);
   }
 
   /**
@@ -111,12 +114,13 @@ class TestmodeViewsHooks {
    * Search API has no LIKE operator, so the filters select the matching items
    * in SQL first. Items of datasources without a filter stay.
    *
-   * @param string $view_id
-   *   The machine name of the view.
+   * @param \Drupal\views\ViewExecutable $view
+   *   The view.
    * @param \Drupal\search_api\Plugin\views\query\SearchApiQuery $query
    *   The query of the view.
    */
-  protected function alterSearchApiQuery(string $view_id, SearchApiQuery $query): void {
+  protected function alterSearchApiQuery(ViewExecutable $view, SearchApiQuery $query): void {
+    $view_id = (string) $view->id();
     $datasource_ids = $query->getIndex()->getDatasourceIds();
     $filtered = [];
     $item_ids = [];
@@ -132,6 +136,8 @@ class TestmodeViewsHooks {
       if ($filters === []) {
         continue;
       }
+
+      $this->limitCaching($view, $filters);
 
       try {
         array_push($item_ids, ...$this->filterQuery->searchApiItemIds($entity_type_id, $filters));
@@ -170,6 +176,29 @@ class TestmodeViewsHooks {
     }
 
     $query->addConditionGroup($group, 0);
+  }
+
+  /**
+   * Stops the render caching of a view whose filters compare relative times.
+   *
+   * A relative time, such as '-1 hour', moves with every request, so a cached
+   * render would keep items that have aged out.
+   *
+   * @param \Drupal\views\ViewExecutable $view
+   *   The view.
+   * @param \Drupal\testmode\TestmodeFilterInterface[] $filters
+   *   The filters that apply to the view.
+   */
+  protected function limitCaching(ViewExecutable $view, array $filters): void {
+    foreach ($filters as $filter) {
+      foreach ($filter->getConditions() as $condition) {
+        if (in_array($condition['operator'], ConditionOperators::RELATIVE_TIME, TRUE)) {
+          $view->element['#cache']['max-age'] = 0;
+
+          return;
+        }
+      }
+    }
   }
 
 }

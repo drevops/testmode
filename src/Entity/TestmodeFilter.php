@@ -166,11 +166,14 @@ class TestmodeFilter extends ConfigEntityBase implements TestmodeFilterInterface
 
     foreach ($conditions as $condition) {
       $values = $condition['values'] ?? [];
+      $operator = is_string($condition['operator'] ?? NULL) ? $condition['operator'] : 'LIKE';
+      $values = Testmode::multilineToArray(is_array($values) ? array_map(strval(...), $values) : (string) $values);
 
       $this->conditions[] = [
         'field' => is_string($condition['field'] ?? NULL) ? trim($condition['field']) : '',
-        'operator' => is_string($condition['operator'] ?? NULL) ? $condition['operator'] : 'LIKE',
-        'values' => array_values(array_unique(Testmode::multilineToArray(is_array($values) ? array_map(strval(...), $values) : (string) $values))),
+        'operator' => $operator,
+        // The minimum and the maximum of a range can be equal.
+        'values' => array_values($operator === 'BETWEEN' ? $values : array_unique($values)),
       ];
     }
 

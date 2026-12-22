@@ -100,7 +100,7 @@ Each field offers only the operators that fit it:
 | List | **is**, **is not**, the pattern operators and the empty checks |
 | Reference, such as **Authored by** | **is**, **is not** and the empty checks |
 
-To keep only what a test run created, use **Authored on** is newer than `-1 hour`. The time is relative to each request, so the listing keeps up as the test runs.
+To keep only what a test run created, use **Authored on** is newer than `-1 hour`. The time is relative to each request, so the listing keeps up as the test runs. In test mode, a view that such a filter applies to isn't render cached.
 
 To match either of 2 values on 1 field, enter both values in 1 condition. To keep test articles and QA pages in 1 listing, add 2 filters. The first has **Content type** is **Article** and **Title** matches pattern `[TEST%`. The second has **Content type** is **Basic page** and **Code** starts with `QA-`.
 

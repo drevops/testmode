@@ -1096,7 +1096,7 @@ class TestmodeFilterForm extends EntityForm {
       $conditions[] = [
         'field' => (string) ($row['field'] ?? ''),
         'operator' => in_array($row['operator'] ?? NULL, TestmodeFilterInterface::OPERATORS, TRUE) ? (string) $row['operator'] : 'LIKE',
-        'values' => array_values(array_unique($values)),
+        'values' => ($row['operator'] ?? NULL) === 'BETWEEN' ? array_values($values) : array_values(array_unique($values)),
       ];
     }
 

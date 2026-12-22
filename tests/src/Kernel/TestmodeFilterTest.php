@@ -45,6 +45,7 @@ class TestmodeFilterTest extends TestmodeKernelTestBase {
       ->setConditions([
         ['field' => ' name ', 'operator' => '=', 'values' => "a\n\nb\na"],
         ['values' => [1, '', 2]],
+        ['field' => 'nid', 'operator' => 'BETWEEN', 'values' => ['5', '5']],
       ]);
 
     $this->assertSame('taxonomy_term', $filter->getTargetEntityTypeId());
@@ -54,6 +55,7 @@ class TestmodeFilterTest extends TestmodeKernelTestBase {
     $this->assertSame([
       ['field' => 'name', 'operator' => '=', 'values' => ['a', 'b']],
       ['field' => '', 'operator' => 'LIKE', 'values' => ['1', '2']],
+      ['field' => 'nid', 'operator' => 'BETWEEN', 'values' => ['5', '5']],
     ], $filter->getConditions(), 'Values are strings without duplicates, and a missing operator is LIKE.');
   }
 

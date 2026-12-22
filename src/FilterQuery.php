@@ -507,8 +507,9 @@ class FilterQuery {
       return $time;
     }
 
-    // The storage formats of the datetime module, which may be uninstalled.
-    return gmdate($column->definition->getSetting('datetime_type') === 'date' ? 'Y-m-d' : 'Y-m-d\TH:i:s', $time);
+    // The storage formats of the datetime module, which may be uninstalled. A
+    // date-only value has no time zone, so it keeps the zone that parsed it.
+    return $column->definition->getSetting('datetime_type') === 'date' ? date('Y-m-d', $time) : gmdate('Y-m-d\TH:i:s', $time);
   }
 
   /**

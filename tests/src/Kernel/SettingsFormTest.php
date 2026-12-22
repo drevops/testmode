@@ -287,7 +287,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
       'missing field' => [[['field' => 'field_gone', 'operator' => 'LIKE', 'values' => 'x']], ['conditions][0][field' => 'Content has no field "field_gone".']],
       'no values' => [[['field' => 'title', 'operator' => 'LIKE', 'values' => " \n"]], ['conditions][0][values' => 'Enter at least 1 value.']],
       'operator of another kind of field' => [[['field' => 'title', 'operator' => 'NEWER', 'values' => '-1 hour']], ['conditions][0][operator' => 'The operator "NEWER" does not apply to Title.']],
-      'not a number' => [[['field' => 'nid', 'operator' => '>', 'values' => 'abc']], ['conditions][0][values' => '"abc" is not a number.']],
+      'not a number' => [[['field' => 'nid', 'operator' => '>', 'values' => 'abc']], ['conditions][0][values' => '"abc" is not a whole number.']],
     ];
   }
 

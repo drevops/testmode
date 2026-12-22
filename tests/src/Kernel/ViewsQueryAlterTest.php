@@ -203,6 +203,26 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that a relative time stops the render caching of a view.
+   */
+  public function testRelativeTimeStopsCaching(): void {
+    $this->importFixtureView('test_testmode_node');
+    $this->testmode->enableTestMode();
+
+    $this->saveFilter('test', 'node', [['title', 'LIKE', ['[TEST%']]]);
+    $view = Views::getView('test_testmode_node');
+    $this->assertInstanceOf(ViewExecutable::class, $view);
+    $view->execute('default');
+    $this->assertArrayNotHasKey('max-age', $view->element['#cache'] ?? []);
+
+    $this->saveFilter('recent', 'node', [['created', 'NEWER', ['-1 hour']]]);
+    $view = Views::getView('test_testmode_node');
+    $this->assertInstanceOf(ViewExecutable::class, $view);
+    $view->execute('default');
+    $this->assertSame(0, $view->element['#cache']['max-age'] ?? NULL);
+  }
+
+  /**
    * Tests that an exclude entry keeps a view unfiltered.
    */
   public function testExcludedViewUnfiltered(): void {

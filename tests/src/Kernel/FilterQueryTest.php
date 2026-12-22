@@ -38,6 +38,7 @@ class FilterQueryTest extends TestmodeKernelTestBase {
     'user',
     'field',
     'language',
+    'datetime',
     'entity_test',
     'testmode',
   ];
@@ -62,6 +63,8 @@ class FilterQueryTest extends TestmodeKernelTestBase {
 
     FieldStorageConfig::create(['field_name' => 'field_text', 'entity_type' => 'entity_test', 'type' => 'string', 'cardinality' => -1])->save();
     FieldConfig::create(['field_name' => 'field_text', 'entity_type' => 'entity_test', 'bundle' => 'entity_test'])->save();
+    FieldStorageConfig::create(['field_name' => 'field_day', 'entity_type' => 'entity_test', 'type' => 'datetime', 'settings' => ['datetime_type' => 'date']])->save();
+    FieldConfig::create(['field_name' => 'field_day', 'entity_type' => 'entity_test', 'bundle' => 'entity_test'])->save();
     FieldStorageConfig::create(['field_name' => 'field_tags', 'entity_type' => 'entity_test_mul', 'type' => 'string', 'cardinality' => -1])->save();
     FieldConfig::create(['field_name' => 'field_tags', 'entity_type' => 'entity_test_mul', 'bundle' => 'entity_test_mul', 'translatable' => TRUE])->save();
     FieldStorageConfig::create(['field_name' => 'field_shared', 'entity_type' => 'entity_test_mul', 'type' => 'string'])->save();
@@ -72,7 +75,7 @@ class FilterQueryTest extends TestmodeKernelTestBase {
     $editor = User::create(['name' => 'editor', 'mail' => 'editor@site.test', 'status' => 1]);
     $editor->save();
 
-    EntityTest::create(['name' => '[TEST] One', 'field_text' => ['QA-1', 'x'], 'user_id' => $qa->id()])->save();
+    EntityTest::create(['name' => '[TEST] One', 'field_text' => ['QA-1', 'x'], 'user_id' => $qa->id(), 'field_day' => '2009-12-31'])->save();
     EntityTest::create(['name' => 'Two', 'field_text' => ['y'], 'user_id' => $editor->id()])->save();
     EntityTest::create(['user_id' => $qa->id(), 'created' => strtotime('2000-01-01')])->save();
     EntityTest::create(['name' => '[TEST] Four', 'user_id' => $editor->id()])->save();
@@ -136,6 +139,7 @@ class FilterQueryTest extends TestmodeKernelTestBase {
       'between includes both ends' => ['entity_test', [[['id', 'BETWEEN', ['2', '3']]]], ['2', '3']],
       'newer than a relative time' => ['entity_test', [[['created', 'NEWER', ['-1 hour']]]], ['1', '2', '4']],
       'older than a date' => ['entity_test', [[['created', 'OLDER', ['2010-01-01']]]], ['3']],
+      'date-only field in the site time zone' => ['entity_test', [[['field_day', 'OLDER', ['2010-01-01']]]], ['1']],
       'translations on the main table' => ['entity_test_mul', [[['name', 'LIKE', ['[TEST%']]]], ['1:en', '2:fr']],
       'translations of a dedicated field' => ['entity_test_mul', [[['field_tags', '=', ['alpha']]]], ['1:en', '2:fr']],
       'untranslatable field on every translation' => ['entity_test_mul', [[['field_shared', '=', ['qa']]]], ['1:en', '1:fr']],
