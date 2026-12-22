@@ -63,7 +63,7 @@ class TestmodeFilterForm extends EntityForm {
     }
 
     $duplicate = $entity->createDuplicate();
-    $duplicate->set('label', (string) $this->t('@label (copy)', ['@label' => $entity->label()]));
+    $duplicate->set('label', $entity->label() . ' ' . $this->t('(copy)'));
 
     return $duplicate;
   }
@@ -136,6 +136,12 @@ class TestmodeFilterForm extends EntityForm {
       '#attributes' => ['class' => ['js-hide']],
     ];
 
+    // A triggered button runs its own AJAX callback, so the listings summary
+    // needs a button whose callback returns only the summary.
+    $form['refresh_applies_now'] = $this->ajaxButton($this->t('Update listings'), 'testmode_applies_now', '::appliesNowSubmit', '::appliesNowCallback', 'testmode-applies-now') + [
+      '#attributes' => ['class' => ['js-hide']],
+    ];
+
     $form['settings'] = [
       '#type' => 'container',
       '#attributes' => ['id' => self::SETTINGS_WRAPPER],
@@ -180,9 +186,18 @@ class TestmodeFilterForm extends EntityForm {
         : (string) $this->t('@label (@id)', ['@label' => $view['label'], '@id' => $view_id]);
     }
 
-    $checked = array_values(array_intersect($filter->getInclude(), array_keys($options)));
-    $other = array_values(array_diff($filter->getInclude(), $checked));
-    $applies_now_ajax = $this->ajax('::appliesNowCallback', 'testmode-applies-now') + ['event' => 'change', 'progress' => ['type' => 'none']];
+    // A duplicate can switch to another entity type, whose views differ.
+    $stored = $entity_type_id === $filter->getTargetEntityTypeId();
+    $include = $stored ? $filter->getInclude() : [];
+    $checked = array_values(array_intersect($include, array_keys($options)));
+    $other = array_values(array_diff($include, $checked));
+    $applies_now_ajax = [
+      'callback' => '::appliesNowCallback',
+      'wrapper' => 'testmode-applies-now',
+      'trigger_as' => ['name' => 'testmode_applies_now'],
+      'event' => 'change',
+      'progress' => ['type' => 'none'],
+    ];
 
     $element = [
       '#type' => 'fieldset',
@@ -217,7 +232,7 @@ class TestmodeFilterForm extends EntityForm {
       '#title' => $this->t('Exclude'),
       '#description' => $this->t("Enter views to leave out, 1 per line, with the same wildcards. A view listed here stays unfiltered, even when it's also checked or included above."),
       '#rows' => 2,
-      '#default_value' => Testmode::arrayToMultiline($filter->getExclude()),
+      '#default_value' => Testmode::arrayToMultiline($stored ? $filter->getExclude() : []),
       '#ajax' => $applies_now_ajax,
     ];
 
@@ -225,7 +240,7 @@ class TestmodeFilterForm extends EntityForm {
       '#type' => 'checkbox',
       '#title' => $this->t('Also filter the terms overview page'),
       '#description' => $this->t("The term list page of each vocabulary isn't a view, so the view options above don't cover it."),
-      '#default_value' => $filter->includesTermsOverview(),
+      '#default_value' => $stored && $filter->includesTermsOverview(),
       '#access' => $entity_type_id === 'taxonomy_term',
       '#ajax' => $applies_now_ajax,
     ];
@@ -249,9 +264,10 @@ class TestmodeFilterForm extends EntityForm {
    *   The render array.
    */
   protected function buildAppliesNow(FormStateInterface $form_state, TestmodeFilterInterface $filter, string $entity_type_id): array {
-    $include = $form_state->hasValue('views') || $form_state->hasValue('views_other') ? $this->submittedInclude($form_state) : $filter->getInclude();
-    $exclude = $form_state->hasValue('exclude') ? Testmode::multilineToArray((string) $form_state->getValue('exclude')) : $filter->getExclude();
-    $terms_overview = $form_state->hasValue('terms_overview') ? (bool) $form_state->getValue('terms_overview') : $filter->includesTermsOverview();
+    $stored = $entity_type_id === $filter->getTargetEntityTypeId();
+    $include = $form_state->hasValue('views') || $form_state->hasValue('views_other') ? $this->submittedInclude($form_state) : ($stored ? $filter->getInclude() : []);
+    $exclude = $form_state->hasValue('exclude') ? Testmode::multilineToArray((string) $form_state->getValue('exclude')) : ($stored ? $filter->getExclude() : []);
+    $terms_overview = $form_state->hasValue('terms_overview') ? (bool) $form_state->getValue('terms_overview') : $stored && $filter->includesTermsOverview();
 
     $listings = $this->listings->selectedViews($entity_type_id, $include, $exclude);
     if ($entity_type_id === 'taxonomy_term' && $terms_overview) {
@@ -390,12 +406,18 @@ class TestmodeFilterForm extends EntityForm {
         $options[self::CHOICE_PREFIX . $value] = (string) $this->t('@label (@value)', ['@label' => $label, '@value' => $value]);
       }
 
+      // A stored value outside the set, such as a deleted bundle, stays
+      // selectable, so saving the form keeps it.
+      foreach (array_diff($condition['values'], array_map(strval(...), array_keys($choices))) as $value) {
+        $options[self::CHOICE_PREFIX . $value] = (string) $this->t('@value (missing)', ['@value' => $value]);
+      }
+
       return [
         '#type' => 'checkboxes',
         '#title' => $this->t('Values'),
         '#title_display' => 'invisible',
         '#options' => $options,
-        '#default_value' => array_map(static fn(string $value): string => self::CHOICE_PREFIX . $value, array_values(array_intersect($condition['values'], array_map(strval(...), array_keys($choices))))),
+        '#default_value' => array_map(static fn(string $value): string => self::CHOICE_PREFIX . $value, $condition['values']),
       ];
     }
 
@@ -540,9 +562,15 @@ class TestmodeFilterForm extends EntityForm {
       $form_state->set('entity_type', $entity_type_id);
       $form_state->set('conditions', $this->defaultConditions($entity_type_id));
       $this->clearInput($form_state, ['views', 'views_other', 'exclude', 'terms_overview']);
+
+      foreach (['views', 'views_other', 'exclude', 'terms_overview'] as $key) {
+        $form_state->unsetValue($key);
+      }
     }
     else {
+      $before = $this->storedConditions($form_state);
       $this->syncConditions($form_state);
+      $form_state->set('conditions', $this->dropStaleChoices($entity_type_id, $before, $this->storedConditions($form_state)));
     }
 
     $form_state->set('preview', NULL);
@@ -617,6 +645,19 @@ class TestmodeFilterForm extends EntityForm {
       }
     }
 
+    $form_state->setRebuild();
+  }
+
+  /**
+   * Rebuilds the summary of the listings that the filter applies to.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   */
+  public function appliesNowSubmit(array &$form, FormStateInterface $form_state): void {
+    $this->syncConditions($form_state);
     $form_state->setRebuild();
   }
 
@@ -817,6 +858,66 @@ class TestmodeFilterForm extends EntityForm {
     }
 
     return [['field' => $label_key, 'operator' => 'LIKE', 'values' => []]];
+  }
+
+  /**
+   * Gets the conditions in the form state storage.
+   *
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state.
+   *
+   * @return list<array{field: string, operator: string, values: list<string>}>
+   *   The conditions.
+   */
+  protected function storedConditions(FormStateInterface $form_state): array {
+    $conditions = [];
+
+    foreach ((array) $form_state->get('conditions') as $condition) {
+      if (!is_array($condition)) {
+        continue;
+      }
+
+      $conditions[] = [
+        'field' => (string) ($condition['field'] ?? ''),
+        'operator' => (string) ($condition['operator'] ?? 'LIKE'),
+        'values' => array_values(array_map(strval(...), (array) ($condition['values'] ?? []))),
+      ];
+    }
+
+    return $conditions;
+  }
+
+  /**
+   * Drops the values that a changed condition can no longer hold.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param list<array{field: string, operator: string, values: list<string>}> $before
+   *   The conditions before the submission.
+   * @param list<array{field: string, operator: string, values: list<string>}> $after
+   *   The submitted conditions.
+   *
+   * @return list<array{field: string, operator: string, values: list<string>}>
+   *   The submitted conditions. A condition whose field changed, or whose
+   *   operator changed between patterns and exact values, keeps only the
+   *   values of its new closed set.
+   */
+  protected function dropStaleChoices(string $entity_type_id, array $before, array $after): array {
+    foreach ($after as $delta => $condition) {
+      $previous = $before[$delta] ?? NULL;
+      $like = str_contains($condition['operator'], 'LIKE');
+
+      if ($previous === NULL || $like || ($previous['field'] === $condition['field'] && !str_contains($previous['operator'], 'LIKE'))) {
+        continue;
+      }
+
+      $choices = $this->resolver->choices($entity_type_id, $condition['field']);
+      if ($choices !== NULL && $choices !== []) {
+        $after[$delta]['values'] = array_values(array_intersect($condition['values'], array_map(strval(...), array_keys($choices))));
+      }
+    }
+
+    return $after;
   }
 
   /**

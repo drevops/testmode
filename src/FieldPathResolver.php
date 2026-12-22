@@ -168,11 +168,24 @@ class FieldPathResolver {
    *
    * @return array<string, array<string, string>>
    *   Option labels keyed by field path, in groups: the fields of the entity
-   *   type, then the fields of the target of each reference field.
+   *   type with their other stored properties, then the fields of the target
+   *   of each reference field.
    */
   public function options(string $entity_type_id): array {
     $own = $this->fields($entity_type_id);
-    $groups = [$this->entityTypeLabel($entity_type_id) => array_map(static fn(FieldStorageDefinitionInterface $definition): string => sprintf('%s (%s)', $definition->getLabel(), $definition->getName()), $own)];
+    $options = [];
+
+    foreach ($own as $name => $definition) {
+      $options[$name] = sprintf('%s (%s)', $definition->getLabel(), $name);
+
+      foreach (array_keys($definition->getColumns()) as $property) {
+        if ($property !== $definition->getMainPropertyName()) {
+          $options[$name . '.' . $property] = sprintf('%s: %s (%s.%s)', $definition->getLabel(), $property, $name, $property);
+        }
+      }
+    }
+
+    $groups = [$this->entityTypeLabel($entity_type_id) => $options];
 
     foreach ($own as $name => $definition) {
       $target_type_id = $this->targetEntityTypeId($definition);
@@ -187,7 +200,8 @@ class FieldPathResolver {
         $options[$path] = sprintf('%s (%s)', $target_definition->getLabel(), $path);
       }
 
-      $groups[sprintf('%s → %s', $definition->getLabel(), $this->entityTypeLabel($target_type_id))] = $options;
+      // The field name keeps 2 reference fields with 1 label apart.
+      $groups[sprintf('%s (%s) → %s', $definition->getLabel(), $name, $this->entityTypeLabel($target_type_id))] = $options;
     }
 
     return $groups;
@@ -357,7 +371,9 @@ class FieldPathResolver {
     $id_column = (string) $entity_type->getKey('id');
 
     if (!$table_mapping->allowsSharedTableStorage($definition)) {
-      return new FieldColumn($entity_type_id, $definition, $property, $table_mapping->getDedicatedDataTableName($definition), $column_name, 'entity_id', $definition->isTranslatable() ? 'langcode' : NULL, FALSE, TRUE);
+      $translatable = $definition->isTranslatable();
+
+      return new FieldColumn($entity_type_id, $definition, $property, $table_mapping->getDedicatedDataTableName($definition), $column_name, 'entity_id', $translatable ? 'langcode' : NULL, FALSE, TRUE, $translatable ? $this->untranslatableBundles($entity_type_id, $field_name) : []);
     }
 
     $main_table = $table_mapping->getDataTable() ?? $table_mapping->getBaseTable();
@@ -369,6 +385,58 @@ class FieldPathResolver {
     }
 
     throw new \InvalidArgumentException(sprintf('The field "%s" of %s is not stored in a table that a listing can match.', $field_name, $entity_type->getLabel()));
+  }
+
+  /**
+   * Gets the bundle column of the main table of an entity type.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   *
+   * @return string|null
+   *   The column, or NULL when the entity type has no bundle field in its main
+   *   table.
+   */
+  public function bundleColumn(string $entity_type_id): ?string {
+    $bundle_key = $this->storage($entity_type_id)[0]->getKey('bundle');
+
+    if (!is_string($bundle_key) || $bundle_key === '') {
+      return NULL;
+    }
+
+    try {
+      $column = $this->column($entity_type_id, $bundle_key, NULL);
+    }
+    catch (\InvalidArgumentException) {
+      return NULL;
+    }
+
+    return $column->inMainTable ? $column->column : NULL;
+  }
+
+  /**
+   * Gets the bundles in which a field is untranslatable.
+   *
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param string $field_name
+   *   The field name.
+   *
+   * @return string[]
+   *   The bundle IDs.
+   */
+  protected function untranslatableBundles(string $entity_type_id, string $field_name): array {
+    $bundles = [];
+
+    foreach (array_keys($this->bundleInfo->getBundleInfo($entity_type_id)) as $bundle) {
+      $definition = $this->entityFieldManager->getFieldDefinitions($entity_type_id, (string) $bundle)[$field_name] ?? NULL;
+
+      if ($definition !== NULL && !$definition->isTranslatable()) {
+        $bundles[] = (string) $bundle;
+      }
+    }
+
+    return $bundles;
   }
 
   /**

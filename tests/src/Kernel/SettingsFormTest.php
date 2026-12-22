@@ -166,7 +166,7 @@ class SettingsFormTest extends TestmodeKernelTestBase {
    * Tests the edit form of a filter.
    */
   public function testBuildEditForm(): void {
-    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page']], ['field_gone', 'LIKE', ['x']]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
+    $this->saveFilter('node_title', 'node', [['title', 'LIKE', ['[TEST%']], ['type', '=', ['page', 'landing']], ['field_gone', 'LIKE', ['x']]], ['include' => ['content', 'media_*'], 'exclude' => ['frontpage'], 'label' => 'Test content']);
 
     $form = $this->container->get('form_builder')->getForm($this->filterForm('edit', 'node_title'));
 
@@ -185,12 +185,15 @@ class SettingsFormTest extends TestmodeKernelTestBase {
 
     $conditions = $form['settings']['conditions_fieldset']['conditions'];
     $this->assertSame('title', $conditions[0]['field']['#default_value']);
-    $this->assertArrayHasKey('uid.entity.mail', $conditions[0]['field']['#options']['Authored by → User']);
+    $this->assertArrayHasKey('uid.entity.mail', $conditions[0]['field']['#options']['Authored by (uid) → User']);
     $this->assertSame('textarea', $conditions[0]['values']['#type']);
     $this->assertSame('[TEST%', $conditions[0]['values']['#default_value']);
     $this->assertArrayHasKey('and_1', $conditions);
     $this->assertSame('checkboxes', $conditions[1]['values']['#type'], 'A bundle field with "is" gets checkboxes.');
-    $this->assertSame(['v:page'], $conditions[1]['values']['#default_value']);
+    $this->assertSame(['v:page', 'v:landing'], $conditions[1]['values']['#default_value']);
+    $this->assertSame('landing (missing)', $conditions[1]['values']['#options']['v:landing'], 'A stored value without a bundle stays selectable.');
+    $this->assertSame('testmode_applies_now', $applies_to['views']['#ajax']['trigger_as']['name']);
+    $this->assertSame('::appliesNowCallback', $form['refresh_applies_now']['#ajax']['callback'], 'The listings summary has a button whose callback returns only the summary.');
     $this->assertSame('field_gone (missing)', $conditions[2]['field']['#options']['field_gone'], 'A path that does not resolve stays selectable.');
   }
 
@@ -305,6 +308,10 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     $form_state->setTriggeringElement(['#condition_delta' => 0]);
     $form_object->removeConditionSubmit($form, $form_state);
     $this->assertSame([['field' => 'status', 'operator' => '=', 'values' => ['1']]], $form_state->get('conditions'), 'The clicked condition is removed and checked values lose their prefix.');
+
+    $form_state->setValues(['entity_type' => 'node', 'conditions' => [0 => ['field' => 'type', 'operator' => '=', 'values' => '[A%']]]);
+    $form_object->refreshSubmit($form, $form_state);
+    $this->assertSame([['field' => 'type', 'operator' => '=', 'values' => []]], $form_state->get('conditions'), 'A changed field keeps only the values of its closed set.');
 
     $form_state->setValues(['entity_type' => 'taxonomy_term', 'conditions' => []]);
     $form_object->refreshSubmit($form, $form_state);

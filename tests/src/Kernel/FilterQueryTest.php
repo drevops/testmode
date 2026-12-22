@@ -64,6 +64,8 @@ class FilterQueryTest extends TestmodeKernelTestBase {
     FieldConfig::create(['field_name' => 'field_text', 'entity_type' => 'entity_test', 'bundle' => 'entity_test'])->save();
     FieldStorageConfig::create(['field_name' => 'field_tags', 'entity_type' => 'entity_test_mul', 'type' => 'string', 'cardinality' => -1])->save();
     FieldConfig::create(['field_name' => 'field_tags', 'entity_type' => 'entity_test_mul', 'bundle' => 'entity_test_mul', 'translatable' => TRUE])->save();
+    FieldStorageConfig::create(['field_name' => 'field_shared', 'entity_type' => 'entity_test_mul', 'type' => 'string'])->save();
+    FieldConfig::create(['field_name' => 'field_shared', 'entity_type' => 'entity_test_mul', 'bundle' => 'entity_test_mul', 'translatable' => FALSE])->save();
 
     $qa = User::create(['name' => 'qa', 'mail' => 'qa@example.com', 'status' => 1]);
     $qa->save();
@@ -75,7 +77,7 @@ class FilterQueryTest extends TestmodeKernelTestBase {
     EntityTest::create(['user_id' => $qa->id()])->save();
     EntityTest::create(['name' => '[TEST] Four', 'user_id' => $editor->id()])->save();
 
-    $entity = EntityTestMul::create(['name' => '[TEST] English', 'field_tags' => ['alpha']]);
+    $entity = EntityTestMul::create(['name' => '[TEST] English', 'field_tags' => ['alpha'], 'field_shared' => 'qa']);
     $entity->addTranslation('fr', ['name' => 'Français', 'field_tags' => ['beta']]);
     $entity->save();
 
@@ -123,6 +125,8 @@ class FilterQueryTest extends TestmodeKernelTestBase {
       'filters OR' => ['entity_test', [[['name', '=', ['Two']]], [['field_text', 'LIKE', ['QA-%']]]], ['1', '2']],
       'translations on the main table' => ['entity_test_mul', [[['name', 'LIKE', ['[TEST%']]]], ['1:en', '2:fr']],
       'translations of a dedicated field' => ['entity_test_mul', [[['field_tags', '=', ['alpha']]]], ['1:en', '2:fr']],
+      'untranslatable field on every translation' => ['entity_test_mul', [[['field_shared', '=', ['qa']]]], ['1:en', '1:fr']],
+      'negative on an untranslatable field' => ['entity_test_mul', [[['field_shared', 'NOT LIKE', ['qa']]]], ['2:en', '2:fr']],
     ];
   }
 
@@ -196,8 +200,13 @@ class FilterQueryTest extends TestmodeKernelTestBase {
     $this->assertSame(['count' => 2, 'total' => 4, 'labels' => ['[TEST] Four', '[TEST] One']], $this->filterQuery->preview($filter));
     $this->assertSame(['count' => 2, 'total' => 4, 'labels' => ['[TEST] Four']], $this->filterQuery->preview($filter, 1));
 
+    $entity = EntityTestMul::load(1);
+    $this->assertNotNull($entity);
+    $entity->getTranslation('fr')->set('name', '[TEST] Français')->save();
+
     $filter = $this->filters('entity_test_mul', [[['name', 'LIKE', ['[TEST%']]]])[0];
-    $this->assertSame(2, $this->filterQuery->preview($filter)['count'], 'An entity counts once, whatever number of translations match.');
+    $preview = $this->filterQuery->preview($filter);
+    $this->assertSame([2, 2], [$preview['count'], $preview['total']], 'An entity counts once, whatever number of translations match.');
 
     $filter = $this->filters('entity_test', [[['name', 'LIKE', []]]])[0];
     $this->expectException(\InvalidArgumentException::class);

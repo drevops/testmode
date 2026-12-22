@@ -58,6 +58,7 @@ class FieldPathResolverTest extends TestmodeKernelTestBase {
     NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
 
     FieldStorageConfig::create(['field_name' => 'field_text', 'entity_type' => 'entity_test', 'type' => 'string'])->save();
+    FieldStorageConfig::create(['field_name' => 'field_body', 'entity_type' => 'entity_test', 'type' => 'text_with_summary'])->save();
     FieldStorageConfig::create([
       'field_name' => 'field_list',
       'entity_type' => 'entity_test',
@@ -128,10 +129,12 @@ class FieldPathResolverTest extends TestmodeKernelTestBase {
   public function testOptions(): void {
     $options = $this->resolver->options('node');
 
-    $this->assertSame(['Content', 'Authored by → User'], array_keys($options), 'The fields of the entity type come first, then 1 group per content reference.');
+    $this->assertSame(['Content', 'Authored by (uid) → User'], array_keys($options), 'The fields of the entity type come first, then 1 group per content reference.');
     $this->assertSame('Title (title)', $options['Content']['title']);
-    $this->assertSame('Email (uid.entity.mail)', $options['Authored by → User']['uid.entity.mail']);
-    $this->assertArrayNotHasKey('uid.entity.pass', $options['Authored by → User'], 'Password fields are left out.');
+    $entity_test_options = $this->resolver->options('entity_test');
+    $this->assertSame('entity_test.field_body: summary (field_body.summary)', $entity_test_options['Test entity']['field_body.summary'] ?? NULL, 'Other stored properties of a field are listed.');
+    $this->assertSame('Email (uid.entity.mail)', $options['Authored by (uid) → User']['uid.entity.mail']);
+    $this->assertArrayNotHasKey('uid.entity.pass', $options['Authored by (uid) → User'], 'Password fields are left out.');
   }
 
   /**

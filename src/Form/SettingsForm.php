@@ -120,8 +120,8 @@ class SettingsForm extends ConfigFormBase {
 
     $message = $this->formatPlural(
       count($problems),
-      'The drift check found problems in 1 filter: @filters. A filter names a field, bundle or view that the site does not have. Fix the filter, or the listings it applies to show the wrong items. <code>drush testmode:check</code> fails until then.',
-      'The drift check found problems in @count filters: @filters. A filter names a field, bundle or view that the site does not have. Fix each filter, or the listings it applies to show the wrong items. <code>drush testmode:check</code> fails until then.',
+      'The drift check found problems in 1 filter: @filters. The <em>Status</em> column of the <em>Filters</em> table lists them, and <code>drush testmode:check</code> fails until they are fixed.',
+      'The drift check found problems in @count filters: @filters. The <em>Status</em> column of the <em>Filters</em> table lists them, and <code>drush testmode:check</code> fails until they are fixed.',
       ['@filters' => Markup::create(implode(', ', $links))],
     );
 

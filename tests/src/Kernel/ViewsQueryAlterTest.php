@@ -440,7 +440,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    *
    * @param string[] $patterns
    *   The patterns of the node filter.
-   * @param array<int, array{0: string, 1: string[]}> $expected
+   * @param array<int, array{0: string, 1: string[], 2: string}> $expected
    *   The expected conditions of the OR group, as [field, values] pairs.
    */
   #[DataProvider('dataProviderSearchApiQueryMixedIndex')]
@@ -468,7 +468,7 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
         throw new \UnexpectedValueException('The group holds a nested group.');
       }
 
-      return [$condition->getField(), $condition->getValue()];
+      return [$condition->getField(), $condition->getValue(), $condition->getOperator()];
     }, $group->getConditions());
 
     $this->assertSame($expected, $conditions);
@@ -482,8 +482,8 @@ class ViewsQueryAlterTest extends TestmodeKernelTestBase {
    */
   public static function dataProviderSearchApiQueryMixedIndex(): array {
     return [
-      'matching nodes' => [['[TEST%'], [['search_api_datasource', ['entity:user']], ['search_api_id', ['entity:node/1:en']]]],
-      'no matching node' => [['[QA%'], [['search_api_datasource', ['entity:user']]]],
+      'matching nodes' => [['[TEST%'], [['search_api_datasource', ['entity:user'], 'IN'], ['search_api_id', ['entity:node/1:en'], 'IN']]],
+      'no matching node' => [['[QA%'], [['search_api_datasource', ['entity:user'], 'IN']]],
     ];
   }
 

@@ -305,7 +305,6 @@ class FilterQuery {
    */
   protected function subquery(string $alias, string $entity_type_id, array $columns, bool $like, array $values): SelectInterface {
     $outer_id = $this->field($alias, $this->resolver->idColumn($entity_type_id));
-    $outer_langcode_column = $this->resolver->langcodeColumn($entity_type_id);
     $value = $columns[array_key_last($columns)];
 
     $subquery = $this->database->select($value->table, 'tm_value');
@@ -319,9 +318,7 @@ class FilterQuery {
     if (count($columns) === 1) {
       $subquery->where($this->field('tm_value', $value->entityIdColumn) . ' = ' . $outer_id);
 
-      if ($value->langcodeColumn !== NULL && $outer_langcode_column !== NULL) {
-        $subquery->where($this->field('tm_value', $value->langcodeColumn) . ' = ' . $this->field($alias, $outer_langcode_column));
-      }
+      $this->correlateLangcode($subquery, $alias, $entity_type_id, $value, 'tm_value');
 
       return $subquery;
     }
@@ -341,11 +338,52 @@ class FilterQuery {
       $subquery->condition('tm_reference.deleted', 0);
     }
 
-    if ($reference->langcodeColumn !== NULL && $outer_langcode_column !== NULL) {
-      $subquery->where($this->field('tm_reference', $reference->langcodeColumn) . ' = ' . $this->field($alias, $outer_langcode_column));
-    }
+    $this->correlateLangcode($subquery, $alias, $entity_type_id, $reference, 'tm_reference');
 
     return $subquery;
+  }
+
+  /**
+   * Limits a subquery to the rows in the language of the outer row.
+   *
+   * A field that is untranslatable in a bundle holds 1 row per entity, in the
+   * default language, so the rows of those bundles match every translation.
+   *
+   * @param \Drupal\Core\Database\Query\SelectInterface $subquery
+   *   The subquery.
+   * @param string $alias
+   *   The alias of the main table of the entity type in the outer query.
+   * @param string $entity_type_id
+   *   The entity type ID.
+   * @param \Drupal\testmode\FieldColumn $column
+   *   The column in the subquery.
+   * @param string $column_alias
+   *   The alias of the table of the column in the subquery.
+   */
+  protected function correlateLangcode(SelectInterface $subquery, string $alias, string $entity_type_id, FieldColumn $column, string $column_alias): void {
+    $outer_langcode_column = $this->resolver->langcodeColumn($entity_type_id);
+
+    if ($column->langcodeColumn === NULL || $outer_langcode_column === NULL) {
+      return;
+    }
+
+    $same_language = $this->field($column_alias, $column->langcodeColumn) . ' = ' . $this->field($alias, $outer_langcode_column);
+
+    if ($column->untranslatableBundles === []) {
+      $subquery->where($same_language);
+
+      return;
+    }
+
+    $bundle_column = $this->resolver->bundleColumn($entity_type_id);
+
+    // An entity type without a bundle column has 1 bundle, which keeps 1 value
+    // for every translation.
+    if ($bundle_column === NULL) {
+      return;
+    }
+
+    $subquery->condition($subquery->orConditionGroup()->where($same_language)->condition($alias . '.' . $bundle_column, $column->untranslatableBundles, 'IN'));
   }
 
   /**

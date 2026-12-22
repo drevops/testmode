@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use Drupal\testmode\Testmode;
 use Drupal\testmode\TestmodeFilterInterface;
 
 /**
@@ -55,7 +56,7 @@ function testmode_post_update_filters(): string {
       continue;
     }
 
-    $patterns = is_array($patterns) ? array_map(strval(...), $patterns) : [];
+    $patterns = is_array($patterns) ? Testmode::multilineToArray(array_map(strval(...), $patterns)) : [];
 
     // 2.x left the views of a type without patterns unfiltered.
     $filter

@@ -291,6 +291,12 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
         ['node_title' => ['Test content', 'node', ['content'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => []]], FALSE]],
         'Moved the 2.x settings of Testmode into the filters: node_title.',
       ],
+      'blank patterns' => [
+        ['views_node' => ['content'], 'pattern_node' => ['', ' ']],
+        [],
+        ['node_title' => ['Test content', 'node', ['content'], FALSE, [['field' => 'title', 'operator' => 'LIKE', 'values' => []]], FALSE]],
+        'Moved the 2.x settings of Testmode into the filters: node_title.',
+      ],
       'existing filter kept' => [
         $legacy_defaults,
         ['node_title'],
