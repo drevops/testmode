@@ -338,6 +338,11 @@ class FieldPathResolver {
       throw new \InvalidArgumentException(sprintf('%s has no field "%s".', $entity_type->getLabel(), $field_name));
     }
 
+    // A password hash would leak through the preview count of a LIKE pattern.
+    if ($definition->getType() === 'password') {
+      throw new \InvalidArgumentException(sprintf('The field "%s" of %s holds a password, so it cannot be matched.', $field_name, $entity_type->getLabel()));
+    }
+
     if ($definition->hasCustomStorage()) {
       throw new \InvalidArgumentException(sprintf('The field "%s" of %s is not stored in a table of its own, so it cannot be matched.', $field_name, $entity_type->getLabel()));
     }

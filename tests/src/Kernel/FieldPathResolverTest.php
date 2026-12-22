@@ -115,6 +115,8 @@ class FieldPathResolverTest extends TestmodeKernelTestBase {
       'no field after entity' => ['node', 'uid.entity', 'The path "uid.entity" needs a field of User after "entity".'],
       'missing target field' => ['node', 'uid.entity.missing', 'User has no field "missing".'],
       'second reference' => ['node', 'uid.entity.roles.entity.label', 'The path "uid.entity.roles.entity.label" follows more than 1 reference.'],
+      'password' => ['user', 'pass', 'The field "pass" of User holds a password, so it cannot be matched.'],
+      'password through a reference' => ['node', 'uid.entity.pass', 'The field "pass" of User holds a password, so it cannot be matched.'],
       'config entity type' => ['user_role', 'label', '"user_role" is not a content entity type.'],
       'missing entity type' => ['missing', 'label', '"missing" is not a content entity type.'],
     ];
@@ -129,6 +131,7 @@ class FieldPathResolverTest extends TestmodeKernelTestBase {
     $this->assertSame(['Content', 'Authored by → User'], array_keys($options), 'The fields of the entity type come first, then 1 group per content reference.');
     $this->assertSame('Title (title)', $options['Content']['title']);
     $this->assertSame('Email (uid.entity.mail)', $options['Authored by → User']['uid.entity.mail']);
+    $this->assertArrayNotHasKey('uid.entity.pass', $options['Authored by → User'], 'Password fields are left out.');
   }
 
   /**
