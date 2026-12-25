@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\testmode\Kernel;
 
 use Drupal\Core\Cache\Cache;
+use Drupal\Core\State\State;
 use Drupal\testmode\Testmode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -47,6 +48,43 @@ class TestmodeSettingsTest extends TestmodeKernelTestBase {
 
     $this->assertSame($this->testmode, $this->testmode->invalidateCaches());
     $this->assertFalse($cache->get('testmode_probe'));
+  }
+
+  /**
+   * Tests that a request that ends after a mode change keeps the new mode.
+   *
+   * @param bool $enable
+   *   Whether the change enables test mode.
+   */
+  #[DataProvider('dataProviderModeChangeSurvivesOpenRequest')]
+  public function testModeChangeSurvivesOpenRequest(bool $enable): void {
+    $this->testmode->toggleTestMode(!$enable);
+
+    // Each request has a state service of its own, which writes the values it
+    // read to the shared cache when the request ends.
+    $cache = $this->container->get('cache.bootstrap');
+    $create_state = fn(): State => new State($this->container->get('keyvalue'), $cache, $this->container->get('lock'));
+    $cache->delete('state');
+    $open_request = $create_state();
+    $this->assertSame(!$enable, (bool) $open_request->get(Testmode::STATE_ENABLED));
+
+    $this->testmode->toggleTestMode($enable);
+    $open_request->destruct();
+
+    $this->assertSame($enable, (bool) $create_state()->get(Testmode::STATE_ENABLED));
+  }
+
+  /**
+   * Data provider for testModeChangeSurvivesOpenRequest().
+   *
+   * @return array<string, array<int, bool>>
+   *   Test cases.
+   */
+  public static function dataProviderModeChangeSurvivesOpenRequest(): array {
+    return [
+      'enable' => [TRUE],
+      'disable' => [FALSE],
+    ];
   }
 
   /**
