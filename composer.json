@@ -1,8 +1,8 @@
 {
     "name": "drupal/testmode",
     "description": "Alter existing site content and other configurations when running tests.",
-    "type": "drupal-module",
     "license": "GPL-2.0-or-later",
+    "type": "drupal-module",
     "authors": [
         {
             "name": "Alex Skrypnyk",
