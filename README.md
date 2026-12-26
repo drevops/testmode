@@ -31,14 +31,13 @@
 
 ---
 
-**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the listings you pick show only the items that match your filters, such as nodes whose title starts with `[TEST]`. Existing content that matches a filter stays visible, so write conditions that only test content matches. Testmode supports testing, so install it on development and test sites only.
+**Testmode** stops existing site content from breaking tests that run against a site with real data. In test mode, the listings you pick show only the items that match your filters, such as nodes whose title starts with `[TEST]`. Existing content that matches a filter stays visible, so write conditions that only test content matches. Install Testmode on development and test sites only.
 
 ## Features
 
 - **Filters you build** - A filter keeps the items of 1 entity type that match all of its conditions. When several filters apply to a listing, an item stays if it matches any of them.
-- **Any field** - Conditions match base fields, fields added through **Manage fields**, multi-value fields and fields of a referenced entity, such as the author's email.
-- **Operators that fit the field** - Text fields offer **contains**, **starts with** and MySQL `LIKE` patterns. Numbers offer comparisons and **is between**, and dates offer **is newer than** with relative times such as `-1 hour`. Bundles, booleans and list fields show checkboxes, and reference fields suggest entities as you type.
-- **Views, Search API and the terms overview** - A filter applies to the views you check or name, with `*` wildcards and an exclude list. Views on a Search API index and the core terms overview page get filtered too.
+- **Conditions on fields** - Match base fields, fields you added, multi-value fields and fields of a referenced entity, with operators that fit each field.
+- **Views and Search API** - A filter applies to the views you pick, including views on a Search API index. A taxonomy term filter can also cover the core terms overview page.
 - **Preview** - The filter form counts the items that the conditions match and lists the newest 10.
 - **Drift check** - The settings page, the status report and `drush testmode:check` report filters that name a field, bundle or view the site doesn't have.
 - **Test-only configuration** - Config overrides that you declare in `settings.php` apply only while test mode is on, such as a lower spam protection time limit.
@@ -66,17 +65,20 @@ The settings page needs the `administer site configuration` permission. To add a
 
 1. Go to **Configuration > Development > Testmode** at `/admin/config/development/testmode`.
 2. Click **Add filter**.
-3. Enter a **Name**, then choose the **Entity type** of the items to filter, such as **Content (node)**. The rest of the form loads for that entity type.
-4. Under **Applies to**, check the views to filter. The list shows the views of the entity type, including views on a Search API index that holds it.
-5. Optional: In **Other views or wildcards**, enter more view machine names, 1 per line. `*` matches any characters, so `*` alone matches every view of the entity type and `media_*` matches every view whose name starts with `media_`. A view that doesn't exist yet, such as one that a test module installs, goes here too.
-6. Optional: In **Exclude**, enter the views to leave unfiltered, with the same wildcards.
-7. Under **Conditions**, type part of a field name in the field box and pick a suggestion, such as **Authored by (uid) → User: Email**. Then choose the operator and enter the values. Click **Add condition** for another one.
-8. Optional: Click **Preview matches** to see how many items the conditions match.
-9. Click **Save**.
+3. Enter a **Name**.
+4. Choose the **Entity type** of the items to filter, such as **Content (node)**. The rest of the form loads for that entity type.
+5. Under **Applies to**, check the views to filter. The list shows the views of the entity type, including views on a Search API index that holds it.
+6. Optional: In **Other views or wildcards**, enter more view machine names, 1 per line. `*` matches any characters, so `*` alone matches every view of the entity type and `media_*` matches every view whose name starts with `media_`. A view that doesn't exist yet, such as one that a test module installs, goes here too.
+7. Optional: In **Exclude**, enter the views to leave unfiltered, with the same wildcards.
+8. Under **Conditions**, choose the field to match. For an entity type with a label field, the first condition starts on that field, such as `title`. To match another field, type part of its name and pick a suggestion, such as **Authored by (uid) → User: Email**.
+9. Choose the operator and enter the values.
+10. Optional: Click **Add condition** to add another condition.
+11. Optional: Click **Preview matches** to see how many items the conditions match.
+12. Click **Save**.
 
-To change, copy or remove a filter, click **Edit**, **Duplicate** or **Delete** in its row of the **Filters** table. On a Taxonomy term filter, **Also filter the terms overview page** covers the term list page of each vocabulary.
+To change, copy or remove a filter, click **Edit**, **Duplicate** or **Delete** in its row of the **Filters** table. To turn a filter off and keep it, clear **Enabled** on its form. On a Taxonomy term filter, **Also filter the terms overview page** covers the term list page of each vocabulary.
 
-An item must match all the conditions of a filter. Each condition names a field of the entity type, or a field of an entity that a reference field points to, such as **Authored by → Email**. A multi-value field matches when any of its values matches. The operators work like this:
+An item must match all the conditions of a filter. Each condition names a field of the entity type, or a field of an entity that a reference field points to, such as **Authored by → Email**. Password fields and fields without a database column can't be matched. A multi-value field matches when any of its values matches. The operators work like this:
 
 | Operator | Values | The condition is true when |
 |---|---|---|
@@ -121,7 +123,7 @@ $config['testmode.filter.user_mail']['status'] = FALSE;
 $config['testmode.settings']['search_api_max_items'] = 50;
 ```
 
-An override changes a filter that exists. To add a filter, use the settings page or import its configuration.
+An override can only change a filter that exists. To add a filter, use the settings page or import its configuration. Drupal merges an overridden list by position, so an override with 2 views leaves the third view of the stored list in place.
 
 ### Override configuration in test mode
 
@@ -135,7 +137,7 @@ $settings['testmode_config_overrides']['system.site']['page']['front'] = '/node'
 
 Each entry takes the shape of a `$config` override: the config name, then the keys, then the value. Testmode applies each value as written, without a schema check, so copy the key names from the stored configuration. An entry whose value isn't an array is ignored.
 
-The overrides apply from the next request after test mode turns on, and stop after it turns off. Turn test mode on and off with the settings page, the Drush commands or the `Testmode` service, so Drupal clears the cached pages that show an overridden value. [Cached views](#cached-views) describes the cache tags.
+The overrides apply from the next request after test mode turns on, and stop after it turns off. Turn test mode on and off with the settings page, the Drush commands, the `Testmode` service or the `@testmode` tag of Behat Steps 4.3 or later. Each of them clears the cached pages that show an overridden value. [Cached views](#cached-views) describes the cache tags.
 
 Testmode keeps the overrides out of the stored configuration, so `drush config:export` writes the stored values. A `$config` override of the same key in `settings.php` takes precedence over a Testmode override.
 
@@ -145,7 +147,7 @@ While test mode is on, the settings page lists each overridden key and its value
 
 Run `drush updatedb` after you update to 3.x. The update writes the 2.x settings into the 3 installed filters:
 
-- `views_node`, `views_term` and `views_user` become the views that each filter applies to.
+- `views_node`, `views_term` and `views_user` each become the views that the filter of that type applies to.
 - `pattern_node`, `pattern_term` and `pattern_user` become the values of each filter's condition, on the field that 2.x matched: the node title, the term name and each user's email.
 - **Include Taxonomy Terms Overview** becomes the terms overview option of the Test terms filter.
 
@@ -156,19 +158,19 @@ A type without 2.x patterns gets a disabled filter, because 2.x left its views u
 - Replace `invalidateCahes()` with `invalidateCaches()`, and `getListTerm()`, `setListTerm()` and `setTermsList()` with `includesTermsOverview()` and `setTermsOverview()` of the Test terms filter.
 - Read `filters` in the JSON output of `drush testmode:status`, in place of the `views_*`, `pattern_*` and `list_term` keys.
 
-The `@testmode` tag of Behat Steps works with 3.x as it is.
+Behat tests keep their `@testmode` tags.
 
 ### Use case
 
-Running a Behat test on a site with existing content can produce false positives, because the live content mixes with the test content.
+Running a Behat test on a site with existing content can fail a test when nothing is broken, because the live content mixes with the test content.
 
 For example, a page lists 3 featured articles. A test creates 3 articles and makes them featured. Existing featured articles still show in the list, so the test fails.
 
 ### How it works
 
 1. Name every test content item with 1 pattern. For example, start every node title with `[TEST] `.
-2. Make a filter of the entity type apply to each view that the tests check.
-3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, which filters out every item in those views that the filters don't match. Only content that matches a filter stays in the view.
+2. For each view that the tests check, make a filter of the view's entity type apply to it.
+3. Tag the Behat test with `@testmode`. The tag puts the site in test mode, so only content that matches a filter stays in those views.
 
 Behat Steps reads a table value that starts with `[` as plain text. Some other step libraries read a leading `[` as the start of a token. With those libraries, an unquoted `[TEST] Featured article` title fails to parse or creates content with the wrong title. Wrap the title in double quotes, as in this content step of the [Drupal Extension](https://github.com/jhedstrom/drupalextension):
 
@@ -178,7 +180,7 @@ Given the following "article" content:
   | "[TEST] Featured article" |
 ```
 
-The `@testmode` tag comes from the [Testmode steps](https://github.com/drevops/behat-steps/blob/main/docs/content/drupal-steps/testmode.md) of Behat Steps. Install them with `composer require --dev drevops/behat-steps:^4`.
+The `@testmode` tag comes from the [Testmode steps](https://github.com/drevops/behat-steps/blob/main/docs/content/drupal-steps/testmode.md) of Behat Steps. Install them with `composer require --dev drevops/behat-steps:^4.3`.
 
 To turn test mode on or off by hand, select **Enabled** or **Disabled** under **Test mode** on the settings page.
 
@@ -193,9 +195,9 @@ drush testmode:status     # Show the mode, the settings and the filters
 drush testmode:check      # List the problems of the enabled filters
 ```
 
-`testmode:enable` and `testmode:disable` clear the cached views, as the settings page does. When test mode is already in the requested state, the command exits with code 0 and says so.
+`testmode:enable` and `testmode:disable` clear the cached views and the cached pages that show an overridden value. When test mode is already in the requested state, the command exits with code 0 and says so.
 
-`testmode:status` prints a table with 1 line per filter. To print JSON with the filters as they're stored, or only the mode, add a Drush output option:
+`testmode:status` prints a table with 1 line per filter. To print JSON with the settings of each filter, or only the mode, add a Drush output option:
 
 ```bash
 drush testmode:status --format=json
@@ -239,7 +241,7 @@ The conditions match database values, so the index needs no field for a matched 
 
 #### Cached views
 
-Every view and every overridden config object carries the Testmode cache tags. The settings page, the Drush commands and the `Testmode` service clear them when they turn test mode on or off. Saving a filter or the general settings clears them too. Setting the `testmode.enabled` state directly, such as with `drush state:set`, doesn't clear it, so run `drush cache:rebuild` afterward.
+Every view and every overridden config object carries the Testmode cache tags. The settings page, the Drush commands, the `Testmode` service and the `@testmode` tag of Behat Steps 4.3 or later invalidate these cache tags when they turn test mode on or off. Saving a filter or the Search API item limit clears only the cached views. Setting the `testmode.enabled` state with `drush state:set` leaves the caches as they are, so run `drush cache:rebuild` afterward.
 
 #### Drift check
 
@@ -250,11 +252,14 @@ A filter names fields, bundles and views that other configuration owns, so a dep
 | The entity type doesn't exist or can't be filtered | Error |
 | The filter has no conditions, or a condition has no values or an unknown operator | Error |
 | A field path doesn't resolve, such as a field that was deleted | Error |
+| An operator doesn't fit its field | Error |
+| A value doesn't fit its operator, such as text for **is less than** or 1 value for **is between** | Error |
 | An **is** or **is not** value of a bundle field names no bundle | Warning |
 | An include or exclude entry without `*` names no view of the entity type | Warning |
+| The filter includes no view and no terms overview page | Warning |
 | The terms overview option is on for a filter of another entity type | Warning |
 
-An error makes the filter match no item. The settings page lists the problems at the top of the page and in the **Status** column of the **Filters** table. The status report shows a **Testmode filters** entry, and `drush testmode:check` exits with code 1.
+An error makes the filter match no item. The settings page names the filters with problems at the top, and the **Status** column of the **Filters** table lists each problem. The status report shows a **Testmode filters** entry, and `drush testmode:check` exits with code 1.
 
 ### Extend Testmode
 
@@ -290,6 +295,8 @@ class MyModuleTestmodeHooks {
 }
 ```
 
+`hook_testmode_mode_change()` doesn't run for the `@testmode` tag of Behat Steps, because the tag sets the `testmode.enabled` state without the `Testmode` service.
+
 [`testmode.api.php`](testmode.api.php) documents the parameters of each hook, with an example. It also shows how to ship filters with your module and how to filter a listing that isn't a view.
 
 ## Additional requirements
@@ -299,7 +306,7 @@ None.
 ## Recommended modules
 
 - [Behat Steps](https://github.com/drevops/behat-steps) - Its `@testmode` tag turns test mode on for a Behat scenario and off after it finishes.
-- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index to the items of the entities that match the patterns.
+- [Search API](https://www.drupal.org/project/search_api) - Testmode filters views on a Search API index to the items of the entities that match your filters.
 
 ## Similar projects
 
@@ -319,7 +326,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-Testmode stores the view names, patterns and field names that an administrator enters on its settings page. It passes each pattern to the database as a query argument of a `LIKE` condition, and it outputs no content from outside the site.
+Testmode stores the view names, field names and condition values that an administrator enters in its filters. It passes each value to the database as a query argument. Its pages show these values, the labels of matching items and the config overrides from `settings.php` as escaped text. Testmode outputs no content from outside the site.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
