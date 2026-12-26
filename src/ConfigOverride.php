@@ -29,6 +29,7 @@ class ConfigOverride implements ConfigFactoryOverrideInterface {
 
   public function __construct(
     protected StateInterface $state,
+    protected ModeCacheGuard $cacheGuard,
   ) {
   }
 
@@ -116,6 +117,10 @@ class ConfigOverride implements ConfigFactoryOverrideInterface {
     // whatever the mode.
     if (array_key_exists($name, $this->getOverrides())) {
       $metadata->addCacheTags([Testmode::CACHE_CONFIG]);
+
+      if (!$this->cacheGuard->protect()) {
+        $metadata->setCacheMaxAge(0);
+      }
     }
 
     return $metadata;
