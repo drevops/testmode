@@ -34,9 +34,10 @@ class FieldAutocompleteController extends ControllerBase {
    *   The entity type of the filter.
    *
    * @return \Symfony\Component\HttpFoundation\JsonResponse
-   *   Up to 20 suggestions, each with the path as the value and the field
-   *   label as the label. A suggestion matches when its path, label or group
-   *   contains the typed text, case-insensitively.
+   *   Up to 20 suggestions, each with the path as the value. The label holds
+   *   the field label and the path, after the group for a field of a
+   *   referenced entity. A suggestion matches when its label contains the
+   *   typed text, case-insensitively.
    */
   public function handle(Request $request, string $entity_type_id): JsonResponse {
     if (!isset($this->resolver->filterableEntityTypes()[$entity_type_id])) {
