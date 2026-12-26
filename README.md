@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="" rel="noopener">
+  <a href="https://www.drupal.org/project/testmode" rel="noopener">
   <img width=500px src=".github/assets/logo.png" alt="Testmode logo"></a>
 </div>
 
