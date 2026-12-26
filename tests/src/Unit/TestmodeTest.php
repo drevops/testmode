@@ -45,7 +45,7 @@ class TestmodeTest extends UnitTestCase {
       ['TEXT', 'text', TRUE],
       ['text%', 'TEXTMORE', TRUE],
 
-      // One or more characters.
+      // Any number of characters, including none.
       ['text%', 'text', TRUE],
       ['text%', 'textmore', TRUE],
       ['text%suffix', 'textmoresuffix', TRUE],
@@ -68,7 +68,7 @@ class TestmodeTest extends UnitTestCase {
       ['prefix_text_suffix', 'prefixAtextAsuffix', TRUE],
       ['prefix_text_suffix', 'prefixABtextABsuffix', FALSE],
 
-      // Mix of single and one or more characters.
+      // Mix of a single character and any number of characters.
       ['text_%', 'text', FALSE],
       ['text_%', 'textA', TRUE],
       ['text_%', 'textAB', TRUE],
