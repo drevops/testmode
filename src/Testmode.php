@@ -68,6 +68,7 @@ class Testmode {
     if (!$this->isTestMode()) {
       $this->changeMode(TRUE);
     }
+
     return $this;
   }
 
@@ -81,6 +82,7 @@ class Testmode {
     if ($this->isTestMode()) {
       $this->changeMode(FALSE);
     }
+
     return $this;
   }
 
@@ -107,6 +109,7 @@ class Testmode {
    */
   public function invalidateCaches(): Testmode {
     Cache::invalidateTags([self::CACHE_VIEWS, self::CACHE_CONFIG]);
+
     return $this;
   }
 
