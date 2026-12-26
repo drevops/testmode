@@ -12,6 +12,7 @@ use Drupal\testmode\ConditionOperators;
 use Drupal\testmode\FieldPathResolver;
 use Drupal\testmode\FilterListings;
 use Drupal\testmode\FilterQuery;
+use Drupal\testmode\ModeCacheGuard;
 use Drupal\testmode\Testmode;
 use Drupal\views\Plugin\views\query\QueryPluginBase;
 use Drupal\views\Plugin\views\query\Sql;
@@ -34,6 +35,7 @@ class TestmodeViewsHooks {
     protected FieldPathResolver $resolver,
     protected FilterListings $listings,
     protected FilterQuery $filterQuery,
+    protected ModeCacheGuard $cacheGuard,
     #[Autowire(service: 'logger.channel.testmode')]
     protected LoggerInterface $logger,
   ) {
@@ -53,6 +55,10 @@ class TestmodeViewsHooks {
     // production, so tags shared by all views are sufficient, although they
     // reset views caches more often.
     $view->element['#cache']['tags'] = array_merge($view->element['#cache']['tags'] ?? [], [Testmode::CACHE_VIEWS, 'config:testmode_filter_list', 'config:testmode.settings']);
+
+    if (!$this->cacheGuard->protect()) {
+      $view->element['#cache']['max-age'] = 0;
+    }
 
     if (!$this->testmode->isTestMode()) {
       return;
