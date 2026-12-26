@@ -137,7 +137,7 @@ $settings['testmode_config_overrides']['system.site']['page']['front'] = '/node'
 
 Each entry takes the shape of a `$config` override: the config name, then the keys, then the value. Testmode applies each value as written, without a schema check, so copy the key names from the stored configuration. An entry whose value isn't an array is ignored.
 
-The overrides apply from the next request after test mode turns on, and stop after it turns off. Turn test mode on and off with the settings page, the Drush commands, the `Testmode` service or the `@testmode` tag of Behat Steps 4.3 or later. Each of them clears the cached pages that show an overridden value. [Cached views](#cached-views) describes the cache tags.
+The overrides apply from the next request after test mode turns on, and stop after it turns off. Turn test mode on and off with the settings page, the Drush commands, the `Testmode` service or the `@testmode` tag of Behat Steps 4.3 or later. Each of them clears the cached pages that carry the cache tags of an overridden config object. [Cached views](#cached-views) describes these tags.
 
 Testmode keeps the overrides out of the stored configuration, so `drush config:export` writes the stored values. A `$config` override of the same key in `settings.php` takes precedence over a Testmode override.
 
@@ -195,7 +195,7 @@ drush testmode:status     # Show the mode, the settings and the filters
 drush testmode:check      # List the problems of the enabled filters
 ```
 
-`testmode:enable` and `testmode:disable` clear the cached views and the cached pages that show an overridden value. When test mode is already in the requested state, the command exits with code 0 and says so.
+`testmode:enable` and `testmode:disable` clear the cached views and the cached pages that carry the cache tags of an overridden config object. When test mode is already in the requested state, the command exits with code 0 and says so.
 
 `testmode:status` prints a table with 1 line per filter. To print JSON with the settings of each filter, or only the mode, add a Drush output option:
 
@@ -241,7 +241,9 @@ The conditions match database values, so the index needs no field for a matched 
 
 #### Cached views
 
-Every view and every overridden config object carries the Testmode cache tags. The settings page, the Drush commands, the `Testmode` service and the `@testmode` tag of Behat Steps 4.3 or later invalidate these cache tags when they turn test mode on or off. Saving a filter or the Search API item limit clears only the cached views. Setting the `testmode.enabled` state with `drush state:set` leaves the caches as they are, so run `drush cache:rebuild` afterward.
+Every view and every overridden config object carries the Testmode cache tags. The settings page, the Drush commands, the `Testmode` service and the `@testmode` tag of Behat Steps 4.3 or later invalidate these cache tags when they turn test mode on or off. Saving a filter or the Search API item limit clears only the cached views.
+
+A page carries the tags of a config object only when the code that renders it adds the object as a cache dependency. If a cached page keeps an old config value, run `drush cache:rebuild`. Setting the `testmode.enabled` state with `drush state:set` leaves the caches as they are, so run `drush cache:rebuild` afterward.
 
 #### Drift check
 
