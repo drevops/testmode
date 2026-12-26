@@ -8,6 +8,7 @@ CLAUDE.md          export-ignore
 .gitattributes     export-ignore
 .github            export-ignore
 .gitignore         export-ignore
+/LICENSE           export-ignore
 renovate.json      export-ignore
 scripts            export-ignore
 tests              export-ignore

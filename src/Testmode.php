@@ -144,7 +144,9 @@ class Testmode {
    *   Current class instance.
    */
   protected function setMode(bool $value): Testmode {
-    $value ? $this->state->set(self::STATE_ENABLED, TRUE) : $this->state->delete(self::STATE_ENABLED);
+    // A request that is still open can write a deleted value back to the state
+    // cache. State::set() guards against that, and State::delete() does not.
+    $this->state->set(self::STATE_ENABLED, $value);
 
     return $this;
   }
