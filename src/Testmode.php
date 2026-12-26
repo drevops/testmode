@@ -196,8 +196,30 @@ class Testmode {
    *   integer.
    */
   public function getSearchApiMaxItems(): int {
-    $value = $this->configFactory->get('testmode.settings')->get('search_api_max_items');
+    return $this->normalizeSearchApiMaxItems($this->configFactory->get('testmode.settings')->get('search_api_max_items'));
+  }
 
+  /**
+   * Get the stored Search API item limit, without config overrides.
+   *
+   * @return int
+   *   The limit. 100 when the stored setting is missing or is not a positive
+   *   integer.
+   */
+  public function getStoredSearchApiMaxItems(): int {
+    return $this->normalizeSearchApiMaxItems($this->configFactory->getEditable('testmode.settings')->get('search_api_max_items'));
+  }
+
+  /**
+   * Normalizes a value of the Search API item limit.
+   *
+   * @param mixed $value
+   *   The configured value.
+   *
+   * @return int
+   *   The value, or 100 when it is not a positive integer.
+   */
+  protected function normalizeSearchApiMaxItems(mixed $value): int {
     return is_int($value) && $value > 0 ? $value : self::SEARCH_API_MAX_ITEMS;
   }
 

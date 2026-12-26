@@ -73,8 +73,15 @@ class SettingsForm extends ConfigFormBase {
       '#description' => $this->t("Search API can't match patterns, so Testmode finds the matching items in the database and limits the search to their IDs. It keeps at most this many IDs per entity type, starting with the newest items."),
       '#min' => 1,
       '#required' => TRUE,
-      '#default_value' => $this->testmode->getSearchApiMaxItems(),
+      '#default_value' => $this->testmode->getStoredSearchApiMaxItems(),
     ];
+
+    if ($this->configFactory()->get('testmode.settings')->hasOverrides('search_api_max_items')) {
+      $form['general']['search_api_max_items']['#description'] = $this->t('@description A configuration override sets the limit to @limit, so the value saved here has no effect while the override is in place.', [
+        '@description' => $form['general']['search_api_max_items']['#description'],
+        '@limit' => $this->testmode->getSearchApiMaxItems(),
+      ]);
+    }
 
     $form['config_overrides'] = $this->buildConfigOverrides();
 
@@ -175,7 +182,7 @@ class SettingsForm extends ConfigFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state): void {
     parent::submitForm($form, $form_state);
 
-    $this->testmode->setSearchApiMaxItems((int) ($form_state->getValue('search_api_max_items') ?? $this->testmode->getSearchApiMaxItems()));
+    $this->testmode->setSearchApiMaxItems((int) ($form_state->getValue('search_api_max_items') ?? $this->testmode->getStoredSearchApiMaxItems()));
     $this->testmode->toggleTestMode((bool) $form_state->getValue('mode'));
   }
 

@@ -214,6 +214,50 @@ class SettingsFormTest extends TestmodeKernelTestBase {
   }
 
   /**
+   * Tests that a $config[...] override stays out of the stored settings.
+   *
+   * @param string|null $submitted
+   *   The submitted item limit, or NULL to submit the default value.
+   * @param int $expected
+   *   The expected stored item limit.
+   */
+  #[DataProvider('dataProviderSubmitOverriddenSettings')]
+  public function testSubmitOverriddenSettings(?string $submitted, int $expected): void {
+    $this->testmode->setSearchApiMaxItems(70);
+    $form = $this->container->get('form_builder')->getForm(SettingsForm::class);
+    $this->assertStringNotContainsString('override', (string) $form['general']['search_api_max_items']['#description']);
+
+    $GLOBALS['config']['testmode.settings']['search_api_max_items'] = 5;
+    $this->container->get('config.factory')->reset('testmode.settings');
+
+    $form = $this->container->get('form_builder')->getForm(SettingsForm::class);
+    $element = $form['general']['search_api_max_items'];
+    $this->assertSame(70, $element['#default_value']);
+    $this->assertStringContainsString('A configuration override sets the limit to 5', (string) $element['#description']);
+
+    $form_state = (new FormState())->setValues(['mode' => '1', 'search_api_max_items' => $submitted ?? (string) $element['#default_value'], 'op' => 'Save configuration']);
+    $this->container->get('form_builder')->submitForm(SettingsForm::class, $form_state);
+
+    $this->assertSame([], $form_state->getErrors());
+    $this->assertTrue($this->testmode->isTestMode());
+    $this->assertSame($expected, $this->config('testmode.settings')->getRawData()['search_api_max_items']);
+    $this->assertSame(5, $this->testmode->getSearchApiMaxItems(), 'The override still applies.');
+  }
+
+  /**
+   * Data provider for testSubmitOverriddenSettings().
+   *
+   * @return array<string, array<int, mixed>>
+   *   Test cases.
+   */
+  public static function dataProviderSubmitOverriddenSettings(): array {
+    return [
+      'unchanged limit' => [NULL, 70],
+      'changed limit' => ['25', 25],
+    ];
+  }
+
+  /**
    * Tests the add form before an entity type is chosen.
    */
   public function testBuildAddForm(): void {
@@ -490,6 +534,9 @@ class SettingsFormTest extends TestmodeKernelTestBase {
     return [
       'own field' => ['node', 'titl', 'title', 'Title (title)'],
       'field through a reference' => ['node', 'MAIL', 'uid.entity.mail', 'Authored by (uid) → User: Email (uid.entity.mail)'],
+      'path' => ['node', 'entity.mail', 'uid.entity.mail', 'Authored by (uid) → User: Email (uid.entity.mail)'],
+      'group of a reference' => ['node', '(uid) → user', 'uid.entity.mail', 'Authored by (uid) → User: Email (uid.entity.mail)'],
+      'group of the own fields' => ['user', 'user:', NULL, NULL],
       'no match' => ['node', 'zzz', NULL, NULL],
       'entity type that cannot be filtered' => ['user_role', 'label', NULL, NULL],
     ];
