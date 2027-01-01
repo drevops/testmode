@@ -54,7 +54,7 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Instance of the Testmode class.
    */
-  public static function getInstance(): Testmode {
+  public static function getInstance(): self {
     return \Drupal::service(self::class);
   }
 
@@ -64,7 +64,7 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  public function enableTestMode(): Testmode {
+  public function enableTestMode(): self {
     if (!$this->isTestMode()) {
       $this->changeMode(TRUE);
     }
@@ -78,7 +78,7 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  public function disableTestMode(): Testmode {
+  public function disableTestMode(): self {
     if ($this->isTestMode()) {
       $this->changeMode(FALSE);
     }
@@ -95,7 +95,7 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  public function toggleTestMode(bool $enable): Testmode {
+  public function toggleTestMode(bool $enable): self {
     $enable ? $this->enableTestMode() : $this->disableTestMode();
 
     return $this;
@@ -107,7 +107,7 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  public function invalidateCaches(): Testmode {
+  public function invalidateCaches(): self {
     Cache::invalidateTags([self::CACHE_VIEWS, self::CACHE_CONFIG]);
 
     return $this;
@@ -146,7 +146,7 @@ class Testmode {
    * @return \Drupal\testmode\Testmode
    *   Current class instance.
    */
-  protected function setMode(bool $value): Testmode {
+  protected function setMode(bool $value): self {
     // A request that is still open can write a deleted value back to the state
     // cache. State::set() guards against that, and State::delete() does not.
     $this->state->set(self::STATE_ENABLED, $value);
@@ -235,7 +235,7 @@ class Testmode {
    * @throws \InvalidArgumentException
    *   When the value is less than 1.
    */
-  public function setSearchApiMaxItems(int $value): Testmode {
+  public function setSearchApiMaxItems(int $value): self {
     if ($value < 1) {
       throw new \InvalidArgumentException(sprintf('The Search API item limit must be 1 or more, %d given.', $value));
     }
